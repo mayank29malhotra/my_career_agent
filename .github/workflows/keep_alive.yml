@@ -1,30 +1,52 @@
 name: Keep Alive
 
+# Free HF Spaces sleep after 48h without traffic. Pinging hourly keeps it awake,
+# and re-enabling this workflow each run stops GitHub from auto-disabling it
+# after 60 days of repo inactivity.
+
 on:
   schedule:
-    - cron: '*/10 * * * *'  # Every 10 minutes (GitHub may delay this)
-  workflow_dispatch:  # Allow manual trigger
-  push:  # Run on any push to keep workflow active
-    branches:
-      - main
+    - cron: '17 * * * *'  # Hourly (GitHub may delay scheduled runs)
+  workflow_dispatch:
+
+permissions:
+  actions: write
 
 jobs:
   keep-alive:
     runs-on: ubuntu-latest
+    env:
+      SPACE_ID: yomayank/carrer_agent
+      SPACE_URL: https://yomayank-carrer-agent.hf.space
     steps:
-      - name: Ping Hugging Face Space
+      - name: Wake Space if sleeping
+        env:
+          HF_TOKEN: ${{ secrets.hf_token }}
         run: |
-          echo "Pinging Space at $(date)"
-          response=$(curl -sf -w "\n%{http_code}" https://yomayank-carrer-agent.hf.space/ || echo "000")
-          http_code=$(echo "$response" | tail -n1)
-          echo "HTTP Status: $http_code"
-          if [ "$http_code" = "200" ] || [ "$http_code" = "000" ]; then
-            echo "✅ Ping successful or space sleeping - this keeps it warm"
-          else
-            echo "⚠️  Unexpected response: $http_code"
+          stage=$(curl -s "https://huggingface.co/api/spaces/$SPACE_ID/runtime" | jq -r '.stage')
+          echo "Space stage: $stage"
+          if [ "$stage" = "SLEEPING" ]; then
+            echo "Space is asleep - restarting it"
+            curl -sf -X POST -H "Authorization: Bearer $HF_TOKEN" \
+              "https://huggingface.co/api/spaces/$SPACE_ID/restart"
           fi
-      
-      - name: Keep workflow active
+
+      - name: Ping Space
         run: |
-          echo "Last run: $(date)" >> $GITHUB_STEP_SUMMARY
-          echo "This prevents GitHub from auto-disabling the workflow"
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$SPACE_URL/" || true)
+            echo "Attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "Space is up - $(date)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Space did not respond with 200"
+          exit 1
+
+      - name: Keep this workflow enabled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep_alive.yml/enable"
