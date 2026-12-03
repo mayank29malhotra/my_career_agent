@@ -26,6 +26,8 @@ import csv
 from pathlib import Path
 from io import StringIO
 
+from linkedin_common import sanitize
+
 # Default paths
 ME_DIR = Path("me")
 OUTPUT_FILE = ME_DIR / "linkedin.txt"
@@ -405,7 +407,7 @@ def process_zip(zip_ref):
             print("      ✓ Recommendations")
         
         # Combine all sections
-        full_text = '\n'.join(sections)
+        full_text = sanitize('\n'.join(sections))
         
         # Write output
         with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:

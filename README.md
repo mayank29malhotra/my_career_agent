@@ -4,156 +4,83 @@ emoji: 🚀
 colorFrom: indigo
 colorTo: blue
 sdk: gradio
-sdk_version: "4.44.1"
-python_version: "3.9"
+sdk_version: "6.33.0"
+python_version: "3.11"
 app_file: app.py
 pinned: false
 ---
 
-# 🤖 My Career Agent - Production Ready
+# 🤖 My Career Agent
 
-An AI-powered career agent that acts as your alter ego, answering questions about your professional background based on your LinkedIn profile. Perfect for recruiters, potential employers, and collaborators to learn about you 24/7.
+An AI twin of me that answers questions about my career in the first person, built from my LinkedIn profile and my own notes. Recruiters, hiring managers and collaborators can chat with it 24/7.
 
 ## ✨ Features
 
-- **True Alter Ego**: The AI doesn't just represent you—it embodies your persona, speaking in first person with your personality
-- **Smart Conversations**: Powered by GROQ: llama-3.3-70b-versatile, trained on your LinkedIn profile and personal summary
-- **Always Online**: Multiple free/cheap hosting options that stay active 24/7
-- **LinkedIn ZIP Export Support**: Extracts data from LinkedIn's official data export (no automation needed!)
-- **HuggingFace Integration**: Store your LinkedIn data privately on HuggingFace datasets
-- **Manual Weekly Updates**: Download your LinkedIn data weekly and upload to HuggingFace
-- **Contact Tracking**: NTFY notifications when someone shares their email
-- **Easy to Use**: Gradio interface - simple, beautiful, and requires no frontend coding
+- **AI twin**: speaks as me in the first person and is honest that it's an AI when asked
+- **Grounded answers**: only uses facts from `me/`; questions it can't answer are sent to me instead of being made up
+- **Guardrails**: stays on topic, won't reveal its prompt, won't make commitments (offers, salary, dates), and doesn't speculate about Shell-internal matters
+- **Lead capture**: ntfy push alerts for new contacts (with context) and unanswered questions
+- **Streaming chat UI** with example questions (Gradio)
+- **Always on**: an hourly GitHub Action keeps the free Hugging Face Space awake
 
-> ⚠️ **Note**: Automated LinkedIn profile updates via GitHub Actions have been removed. LinkedIn's security measures make automated downloads unreliable. Instead, manually download your data export weekly and upload to HuggingFace.
+## 🧠 Knowledge files (`me/`)
 
-## 🚀 Quick Start
+Everything the agent knows comes from these files. They're committed and deployed, so **everything in them is public**, and the agent will repeat it.
 
-### Prerequisites
+| File | What goes in it |
+|------|-----------------|
+| `summary.txt` | Short personal summary |
+| `profile.md` | Positioning, what I'm looking for, logistics (notice, location, salary stance), strengths, interests, links |
+| `projects.md` | Projects in depth: problem → what I did → result → learnings |
+| `faq.md` | Answers to questions visitors actually ask |
+| `voice.md` | Writing samples, so it matches my tone (style only, not facts) |
+| `linkedin.txt` | Sanitized LinkedIn export (generated, see below) |
 
-- Python 3.8+
-- GROQ API key ([get one free](https://console.groq.com/))
-- Your LinkedIn data export (see instructions below)
-- (Optional) HuggingFace account for private data storage
+In the `.md` files, HTML comments and any line containing `TODO` are ignored, so half-filled templates are safe to deploy. Tip: when an "Unanswered question" alert arrives, add the answer to `faq.md`.
 
-### 📥 Download Your LinkedIn Data
+### Updating LinkedIn data
 
-LinkedIn allows you to download a complete export of your profile data:
-
-1. **Go to LinkedIn Settings**
-   - Click your profile picture → Settings & Privacy
-   - Or visit: https://www.linkedin.com/mypreferences/d/download-my-data
-
-2. **Request Your Data**
-   - Select "Want something in particular?" 
-   - Check the boxes you want (recommended: all profile data)
-   - Click "Request archive"
-
-3. **Wait for Email**
-   - LinkedIn will email you when your data is ready (usually within 24 hours)
-   - Download the ZIP file from the link in the email
-
-4. **Extract Your Data**
-   - Place the ZIP file in the `me/` folder
-   - Run: `python scripts/extract_linkedin_zip.py`
-   - This creates `me/linkedin.txt` with your formatted profile
-
-> 💡 **Tip**: LinkedIn data exports include your full profile, work history, skills, certifications, recommendations, and more - much richer than a PDF!
-
-### Local Setup
+Raw exports contain contact details and are gitignored. The scripts strip emails, phone numbers and stale "(1 year 4 months)" durations before writing `me/linkedin.txt`:
 
 ```powershell
-# 1. Clone repository
-git clone https://github.com/yourusername/my_career_agent.git
-cd my_career_agent
+# From a "Save to PDF" of your profile saved as me/linkedin.pdf
+python scripts/extract_linkedin_pdf.py
 
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Set up environment variables
-Copy-Item .env.example .env
-notepad .env
-# Add your GROQ_API_KEY, NTFY credentials
-
-# 4. Download and extract your LinkedIn data
-# Place your LinkedIn ZIP in me/ folder, then:
+# Or from LinkedIn's data export ZIP (Settings > Data privacy > Get a copy of your data) placed in me/
 python scripts/extract_linkedin_zip.py
-
-# 5. Run the app
-python app.py
 ```
 
-Your app will be running at http://localhost:7860
+Review `me/linkedin.txt`, then commit and push. The **Sync to Hugging Face Space** workflow deploys it.
 
-## ☁️ Deploying to HuggingFace Spaces
+## 🚀 Local setup
 
-Upload your LinkedIn data directly to the Space repo's `me/` folder (alongside `summary.txt`):
-
-### 🔄 Weekly Update Workflow
-
-1. **Download** fresh LinkedIn data export from LinkedIn
-2. **Extract** locally: `python scripts/extract_linkedin_zip.py`
-3. **Upload** `me/linkedin.txt` to your HuggingFace Space:
-   - Go to your Space → Files → `me/` folder
-   - Click "Add file" → "Upload files"
-   - Upload `linkedin.txt` (replacing the old one)
-   - Commit changes
-4. Your Space will automatically restart with the updated data!
-
-```
-Your HuggingFace Space:
-├── app.py
-├── requirements.txt
-├── me/
-│   ├── linkedin.txt    ← Upload here weekly
-│   └── summary.txt
-└── ...
+```powershell
+pip install -r requirements.txt
+Copy-Item .env.example .env   # then add GROQ_API_KEY and NTFY_TOPIC
+python app.py                 # http://localhost:7860
 ```
 
-> ⚠️ **Note**: `linkedin.txt` is gitignored locally but you upload it directly to HuggingFace. This keeps your personal data off GitHub while still being available in production.
+## ☁️ Deployment
 
-## 📁 Project Structure
-
-```
-my_career_agent/
-├── app.py                 # Main Gradio application
-├── requirements.txt       # Python dependencies
-├── .env.example          # Environment variables template
-├── README.md             # This file
-├── me/
-│   ├── linkedin.txt      # Extracted LinkedIn data (gitignored locally, uploaded to HF)
-│   └── summary.txt       # Your personal summary
-├── utils/
-│   └── llm_utils.py      # LLM helper functions
-└── scripts/
-    └── extract_linkedin_zip.py  # Extract data from LinkedIn ZIP export
-```
-
-## 🔒 Privacy & Security
-
-Your LinkedIn data is **never pushed to GitHub**:
-- `me/linkedin.txt` and `me/linkedin.pdf` are in `.gitignore`
-- LinkedIn ZIP files are also gitignored
-- For production, upload `linkedin.txt` directly to your HuggingFace Space repo
-
-## 🛠️ Environment Variables
+- Every push to `main` is mirrored to the Hugging Face Space `yomayank/carrer_agent` by `.github/workflows/update_space.yml`. That workflow force-pushes, so don't edit files directly on the Space.
+- Set these under **Space Settings → Variables and secrets**:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GROQ_API_KEY` | Yes | Your GROQ API key for LLM |
-| `NTFY_TOPIC` | No | NTFY topic for push notifications |
+| `GROQ_API_KEY` | Yes | Groq API key |
+| `NTFY_TOPIC` | Recommended | ntfy topic for alerts. Topics are public to anyone who knows the name, so use a long random one. Without it, alerts are skipped. |
+| `GROQ_MODEL` | No | Overrides the model (default `openai/gpt-oss-120b`). Change this when Groq retires a model. |
+| `LINKEDIN_URL` | No | Contact link shown to visitors |
 
-## 🤔 FAQ
+## 🐛 Troubleshooting
 
-**Q: Why use LinkedIn ZIP export instead of PDF?**
-A: The ZIP export contains structured CSV data with all your information - work history, skills, certifications, recommendations, projects, and more. It's much more comprehensive than the PDF.
+### Every message returns "technical hiccup"
+- Check the Space logs. The most common cause is that Groq retired the model; set `GROQ_MODEL` to a current one from https://console.groq.com/docs/models.
+- Check that `GROQ_API_KEY` is set and valid.
 
-**Q: How often should I update my LinkedIn data?**
-A: Weekly is recommended to keep your agent up-to-date with any profile changes.
+### App sleeping / not responding
+- Free Spaces sleep after 48h without traffic. `.github/workflows/keep_alive.yml` pings the Space hourly, restarts it through the HF API if it's asleep (using the `hf_token` repo secret), and re-enables itself so GitHub doesn't disable it after 60 days of repo inactivity.
+- If it shows as disabled in the Actions tab, click **Enable workflow** once.
 
-**Q: Is my LinkedIn data safe?**
-A: Yes! The data is never committed to GitHub (gitignored). You upload it directly to your HuggingFace Space.
-
-**Q: Where do I upload linkedin.txt for production?**
-A: Upload it directly to the `me/` folder in your HuggingFace Space repo (same place as `summary.txt`).
-
+### No ntfy alerts
+- Make sure `NTFY_TOPIC` is set on the Space and that you're subscribed to the same topic in the ntfy app.
