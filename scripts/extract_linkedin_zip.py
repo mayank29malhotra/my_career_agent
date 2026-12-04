@@ -352,6 +352,10 @@ def extract_linkedin_zip(zip_path):
     return process_zip(zipfile.ZipFile(zip_path, 'r'))
 
 
+class IncompleteExportError(Exception):
+    """LinkedIn sends exports in two parts; the first lacks work history, education and skills."""
+
+
 def process_zip(zip_ref):
     """Process the opened ZIP file."""
     with zip_ref:
@@ -372,9 +376,14 @@ def process_zip(zip_ref):
             print("      ✓ Profile")
         
         positions = extract_positions(zip_ref)
-        if positions:
-            sections.append(positions)
-            print("      ✓ Work Experience")
+        if not positions:
+            # Writing this would replace the full profile with a thinner one.
+            raise IncompleteExportError(
+                "This ZIP has no work history (Positions.csv). It's probably the first, partial part of "
+                "LinkedIn's export; use the complete archive LinkedIn emails within about 24 hours."
+            )
+        sections.append(positions)
+        print("      ✓ Work Experience")
         
         education = extract_education(zip_ref)
         if education:
@@ -436,7 +445,11 @@ def main():
         print(f"❌ File not found: {zip_path}")
         sys.exit(1)
     
-    extract_linkedin_zip(zip_path)
+    try:
+        extract_linkedin_zip(zip_path)
+    except IncompleteExportError as exc:
+        print(f"❌ {exc}\n   me/linkedin.txt was not changed.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

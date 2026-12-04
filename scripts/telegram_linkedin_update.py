@@ -22,7 +22,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from extract_linkedin_pdf import extract_linkedin_text  # noqa: E402
-from extract_linkedin_zip import extract_linkedin_zip  # noqa: E402
+from extract_linkedin_zip import IncompleteExportError, extract_linkedin_zip  # noqa: E402
 
 ROOT = SCRIPTS_DIR.parent
 LINKEDIN_TXT = ROOT / "me" / "linkedin.txt"
@@ -101,6 +101,13 @@ def poll() -> int:
         urllib.request.urlretrieve(f"{API_BASE}/file/bot{TOKEN}/{file_path}", local)
         try:
             extract(local)
+        except IncompleteExportError:
+            LINKEDIN_TXT.write_text(before, encoding="utf-8")
+            send(f"⏳ {file_name} looks like the first, partial part of your LinkedIn export: it has no work "
+                 "history, education or skills, so I've kept your current data.\n\n"
+                 "LinkedIn emails the complete archive within about 24 hours. It includes everything from this "
+                 "part too, so just send me that one.")
+            return 0
         except (Exception, SystemExit) as exc:
             LINKEDIN_TXT.write_text(before, encoding="utf-8")
             print(f"::error::Extraction failed: {type(exc).__name__}")

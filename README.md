@@ -52,6 +52,8 @@ LinkedIn doesn't offer an API for reading your own profile outside the EU/EEA, a
 
 On the 1st of each month the same workflow sends a Telegram reminder to refresh, including how long ago the data was last updated.
 
+LinkedIn sends the data export in two emails: a partial one within minutes, then the **complete archive** within about 24 hours, which includes everything from the first. Send only the complete one. If you send the partial one, the bot tells you and keeps your current data.
+
 **Locally:** raw exports contain contact details and are gitignored. The scripts strip emails, phone numbers and stale "(1 year 4 months)" durations before writing `me/linkedin.txt`:
 
 ```powershell
