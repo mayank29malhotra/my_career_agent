@@ -40,7 +40,17 @@ In the `.md` files, HTML comments and any line containing `TODO` are ignored, so
 
 ### Updating LinkedIn data
 
-Raw exports contain contact details and are gitignored. The scripts strip emails, phone numbers and stale "(1 year 4 months)" durations before writing `me/linkedin.txt`:
+LinkedIn doesn't offer an API for reading your own profile outside the EU/EEA, and scraping is against its terms, so getting the file out of LinkedIn stays manual. Everything after that is automatic.
+
+**From Telegram (recommended, works from your phone):** send your LinkedIn profile PDF (linkedin.com on desktop → your profile → **More → Save to PDF**) or your data-export ZIP to your alert bot. The **LinkedIn update** workflow (`.github/workflows/linkedin_update.yml`) checks the bot every 30 minutes; run it from the Actions tab for an immediate update. It:
+- extracts and sanitizes the file, then commits `me/linkedin.txt` and redeploys the Space
+- replies in Telegram with what changed (or why nothing did)
+- only accepts files from your `TELEGRAM_CHAT_ID`; messages from anyone else are ignored
+- never commits the raw file and never prints your profile text in the (public) logs
+
+On the 1st of each month the same workflow sends a Telegram reminder to refresh, including how long ago the data was last updated.
+
+**Locally:** raw exports contain contact details and are gitignored. The scripts strip emails, phone numbers and stale "(1 year 4 months)" durations before writing `me/linkedin.txt`:
 
 ```powershell
 # From a "Save to PDF" of your profile saved as me/linkedin.pdf

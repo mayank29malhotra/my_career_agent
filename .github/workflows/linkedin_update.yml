@@ -1,0 +1,75 @@
+name: LinkedIn update
+
+# Send your LinkedIn PDF or data-export ZIP to the Telegram bot; this picks it up,
+# writes a sanitized me/linkedin.txt, commits it and redeploys the Space.
+# See scripts/telegram_linkedin_update.py.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'  # check the bot for new files (GitHub may delay this)
+    - cron: '30 3 1 * *'    # monthly reminder, 09:00 IST on the 1st
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: poll = process files sent to the bot, remind = send the reminder now
+        type: choice
+        options: [poll, remind]
+        default: poll
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: linkedin-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODE: ${{ github.event.schedule == '30 3 1 * *' && 'remind' || inputs.mode || 'poll' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      # Cheap check first so the half-hourly runs with nothing to do finish in seconds.
+      - name: Check for new Telegram messages
+        id: check
+        if: env.MODE == 'poll'
+        run: |
+          pending=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?timeout=0" | jq '.result | length')
+          echo "Pending messages: $pending"
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: env.MODE == 'remind' || steps.check.outputs.pending != '0'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        if: env.MODE == 'remind' || steps.check.outputs.pending != '0'
+        with:
+          python-version: '3.12'
+
+      - name: Process Telegram messages / send reminder
+        id: update
+        if: env.MODE == 'remind' || steps.check.outputs.pending != '0'
+        run: |
+          pip install -q pypdf
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/telegram_linkedin_update.py "$MODE"
+
+      # Pushes made with GITHUB_TOKEN don't trigger other workflows, so start the Space sync explicitly.
+      - name: Redeploy Space
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update_space.yml --repo "${{ github.repository }}" --ref main
+
+      - name: Keep this workflow enabled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/linkedin_update.yml/enable"
