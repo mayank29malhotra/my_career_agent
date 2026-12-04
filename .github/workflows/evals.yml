@@ -1,0 +1,48 @@
+name: Evals
+
+# Checks the live AI twin actually answers well, and messages you on Telegram if not.
+# Daily: a quick smoke test (health check). Weekly and after every deploy: the full suite.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * *'  # daily smoke test, 08:30 IST
+    - cron: '0 4 * * 1'  # weekly full suite, Monday 09:30 IST
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [full, smoke]
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODE: ${{ github.event.schedule == '0 3 * * *' && 'smoke' || inputs.mode || 'full' }}
+      EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ALERT_KEY: ${{ secrets.ALERT_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            utils
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: python scripts/evals.py "$MODE"

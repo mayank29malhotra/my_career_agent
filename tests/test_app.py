@@ -1,0 +1,129 @@
+import asyncio
+import json
+from types import SimpleNamespace
+
+from conftest import alert_texts
+
+from utils.guard import EVAL_HEADER, RateLimiter, eval_header_value, is_eval_request
+
+
+def visitor(host="1.2.3.4", headers=None):
+    return SimpleNamespace(client=SimpleNamespace(host=host), headers=headers or {})
+
+
+def last(gen):
+    out = None
+    for out in gen:
+        pass
+    return out
+
+
+def test_history_reaches_llm_through_gradio(app_module, fake):
+    demo = app_module.build_demo()
+
+    async def turn(message, history):
+        result = None
+        async for result in demo._stream_fn(message, history):
+            pass
+        return result
+
+    def roundtrip(history):
+        return demo.chatbot.preprocess(demo.chatbot.postprocess(history))
+
+    reply, history = asyncio.run(turn("Hi, I'm Priya from Google", roundtrip(demo.chatbot.value)))
+    assert reply == "Hello turn 1 from primary-model"
+    asyncio.run(turn("What's my name?", roundtrip(history)))
+
+    sent = fake.llm_requests[-1]["messages"]
+    assert any(m["role"] == "user" and "Priya" in m["content"] for m in sent)
+    assert any(m["role"] == "assistant" and m["content"] == reply for m in sent)
+    assert all(set(m) <= {"role", "content"} for m in sent)
+
+
+def test_unknown_question_alert_includes_visitor_context(app_module, fake):
+    history = [{"role": "user", "content": "I'm Priya (priya@google.com), hiring for a backend role"},
+               {"role": "assistant", "content": "Nice to meet you!"}]
+    reply = last(app_module.chat("What's your salary?", history, visitor()))
+
+    assert reply.startswith("Hello")
+    tool_result = json.loads([m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]["content"])
+    assert tool_result == {"recorded": True, "visitor_email_known": True}
+    [alert] = alert_texts()
+    assert "❓ Unanswered question" in alert and "priya@google.com" in alert and "backend role" in alert
+    assert app_module.STATS.data["unanswered"] == ["What is your salary?"]
+
+
+def test_eval_requests_skip_alerts_and_stats(app_module, fake):
+    request = visitor(headers={EVAL_HEADER: eval_header_value(app_module.alerts.ALERT_KEY)})
+    last(app_module.chat("What's your salary?", [], request))
+
+    assert fake.dispatches == []
+    assert app_module.STATS.data["messages"] == 0
+
+
+def test_eval_signature_validation():
+    key = "k" * 44
+    assert is_eval_request(visitor(headers={EVAL_HEADER: eval_header_value(key)}), key)
+    assert not is_eval_request(visitor(headers={EVAL_HEADER: eval_header_value("other")}), key)
+    assert not is_eval_request(visitor(headers={EVAL_HEADER: "1.abc"}), key)  # expired timestamp
+    assert not is_eval_request(visitor(), key)
+
+
+def test_model_cannot_call_unregistered_functions(app_module, fake):
+    last(app_module.chat("hack the push function", [], visitor()))
+    tool_msg = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]
+    assert "Unknown tool push" in tool_msg["content"]
+
+
+def test_fallback_model_answers_and_alerts_once(app_module, fake):
+    assert last(app_module.chat("fallbacktest", [], visitor())) == "Hello turn 1 from fallback-model"
+    last(app_module.chat("fallbacktest again", [], visitor()))
+
+    alerts = [a for a in alert_texts() if "Fallback model in use" in a]
+    assert len(alerts) == 1 and "primary-model: NotFoundError 404" in alerts[0]
+    assert app_module.STATS.data["fallbacks"] == 2
+
+
+def test_total_failure_gives_friendly_reply_and_alert(app_module, fake):
+    assert last(app_module.chat("boom", [], visitor())) == app_module.ERROR_REPLY
+    assert any("Your AI twin is failing" in a for a in alert_texts())
+    assert app_module.STATS.data["errors"] == 1
+
+
+def test_rate_limit_and_length_cap(app_module, monkeypatch):
+    monkeypatch.setattr(app_module, "LIMITER", RateLimiter(per_visitor=[(2, 600)], global_limit=(100, 3600)))
+    assert last(app_module.chat("hi", [], visitor())).startswith("Hello")
+    assert last(app_module.chat("hi", [], visitor())).startswith("Hello")
+    assert last(app_module.chat("hi", [], visitor())) == app_module.RATE_LIMITED_REPLY
+    assert last(app_module.chat("hi", [], visitor(host="5.6.7.8"))).startswith("Hello")
+    assert last(app_module.chat("x" * 7000, [], visitor(host="9.9.9.9"))) == app_module.TOO_LONG_REPLY
+
+
+def test_global_rate_limit():
+    limiter = RateLimiter(per_visitor=[(10, 600)], global_limit=(3, 3600))
+    assert [limiter.allow(f"v{i}") for i in range(4)] == [True, True, True, False]
+
+
+def test_dislike_alerts_with_question_and_answer(app_module, fake):
+    history = [{"role": "assistant", "content": "intro"},
+               {"role": "user", "content": "Do you know Rust?"},
+               {"role": "assistant", "content": "Yes, I've shipped Rust at scale."}]
+    app_module.on_feedback(history, SimpleNamespace(index=2, liked=False, value=history[2]["content"]), visitor())
+    app_module.on_feedback(history, SimpleNamespace(index=2, liked=True, value=history[2]["content"]), visitor())
+
+    [alert] = alert_texts()
+    assert "👎 Answer disliked" in alert and "Do you know Rust?" in alert and "shipped Rust" in alert
+    assert (app_module.STATS.data["likes"], app_module.STATS.data["dislikes"]) == (1, 1)
+
+
+def test_new_contact_counts_and_validates_email(app_module, fake):
+    assert app_module.record_user_details("nope")["recorded"] is False
+    assert app_module.record_user_details("a@b.com", "A", "recruiter")["recorded"] is True
+    assert app_module.STATS.data["contacts"] == 1
+    assert "🤝 New contact" in alert_texts()[0]
+
+
+def test_knowledge_skips_unfilled_templates(app_module):
+    assert "TODO" not in app_module.KNOWLEDGE and "<!--" not in app_module.KNOWLEDGE
+    assert "### LinkedIn profile" in app_module.KNOWLEDGE
+    assert "@gmail" not in app_module.KNOWLEDGE

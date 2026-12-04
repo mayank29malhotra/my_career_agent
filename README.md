@@ -1,6 +1,6 @@
 ---
-title: my_career_agent
-emoji: 🚀
+title: Mayank Malhotra · AI Twin
+emoji: 🤖
 colorFrom: indigo
 colorTo: blue
 sdk: gradio
@@ -8,9 +8,10 @@ sdk_version: "6.33.0"
 python_version: "3.11"
 app_file: app.py
 pinned: false
+short_description: Chat with my AI twin about my career, skills and projects
 ---
 
-# 🤖 My Career Agent
+# 🤖 Mayank Malhotra · AI Twin
 
 An AI twin of me that answers questions about my career in the first person, built from my LinkedIn profile and my own notes. Recruiters, hiring managers and collaborators can chat with it 24/7.
 
@@ -18,9 +19,10 @@ An AI twin of me that answers questions about my career in the first person, bui
 
 - **AI twin**: speaks as me in the first person and is honest that it's an AI when asked
 - **Grounded answers**: only uses facts from `me/`; questions it can't answer are sent to me instead of being made up
+- **Job description match**: paste a JD to get an honest breakdown of strong matches, transferable skills and gaps
 - **Guardrails**: stays on topic, won't reveal its prompt, won't make commitments (offers, salary, dates), and doesn't speculate about Shell-internal matters
-- **Lead capture**: Telegram alerts for new contacts (with context) and unanswered questions
-- **Streaming chat UI** with example questions (Gradio)
+- **Telegram alerts**: new contacts and unanswered questions (with who asked and what they said), 👎 feedback, outages, and a weekly digest
+- **Reliable**: a fallback model, rate limiting, a daily health check, a weekly eval suite and unit tests
 - **Always on**: an hourly GitHub Action keeps the free Hugging Face Space awake
 
 ## 🧠 Knowledge files (`me/`)
@@ -36,7 +38,7 @@ Everything the agent knows comes from these files. They're committed and deploye
 | `voice.md` | Writing samples, so it matches my tone (style only, not facts) |
 | `linkedin.txt` | Sanitized LinkedIn export (generated, see below) |
 
-In the `.md` files, HTML comments and any line containing `TODO` are ignored, so half-filled templates are safe to deploy. Tip: when an "Unanswered question" alert arrives, add the answer to `faq.md`.
+In the `.md` files, HTML comments and any line containing `TODO` are ignored, so half-filled templates are safe to deploy. When an "Unanswered question" or "👎 Answer disliked" alert arrives, add the missing facts to `faq.md` or `projects.md`.
 
 ### Updating LinkedIn data
 
@@ -65,9 +67,10 @@ Review `me/linkedin.txt`, then commit and push. The **Sync to Hugging Face Space
 ## 🚀 Local setup
 
 ```powershell
-pip install -r requirements.txt
-Copy-Item .env.example .env   # then add GROQ_API_KEY and the TELEGRAM_* values
+pip install -r requirements.txt pytest
+Copy-Item .env.example .env   # then add GROQ_API_KEY (alert settings are optional locally)
 python app.py                 # http://localhost:7860
+pytest -q                     # offline tests; fake servers stand in for Groq, GitHub and Telegram
 ```
 
 ## ☁️ Deployment
@@ -78,15 +81,34 @@ python app.py                 # http://localhost:7860
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `GROQ_API_KEY` | Yes | Groq API key |
-| `GITHUB_ALERT_TOKEN` | Recommended | Fine-grained GitHub token that triggers the alert workflow. Without it, alerts are skipped. |
-| `ALERT_KEY` | Recommended | Encryption key for alerts (same value as the `ALERT_KEY` GitHub secret) |
-| `GROQ_MODEL` | No | Overrides the model (default `openai/gpt-oss-120b`). Change this when Groq retires a model. |
+| `GITHUB_ALERT_TOKEN` | Recommended | Fine-grained GitHub token for alerts and stats (see setup below). Without it, alerts are skipped. |
+| `ALERT_KEY` | Recommended | Encryption key for alerts and stats (same value as the `ALERT_KEY` GitHub secret) |
+| `GROQ_MODEL` | No | Main model (default `openai/gpt-oss-120b`) |
+| `GROQ_FALLBACK_MODEL` | No | Used when the main model fails (default `openai/gpt-oss-20b`; `none` disables) |
 | `LINKEDIN_URL` | No | Contact link shown to visitors |
+| `AVATAR_URL` | No | Chat avatar image (default: my GitHub profile picture) |
+
+GitHub repo secrets (Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_KEY`, `hf_token`.
+
+## 📈 Monitoring and quality
+
+| What | Where | When | Tells you |
+|------|-------|------|-----------|
+| Health check | `evals.yml` (smoke) | Daily, 08:30 IST | "🚨 Your AI twin isn't answering" |
+| Eval suite | `evals.yml` (full) | Every deploy + Monday 09:30 IST | Which checks failed (facts, made-up claims, prompt injection, off-topic, commitments, first person, JD match) |
+| Unit tests | `tests.yml` | Every push / PR | GitHub shows a failed check |
+| Fallback / outage | Space | When it happens (throttled) | "⚠️ Fallback model in use" / "🚨 Your AI twin is failing" |
+| Token expiry | Space | Daily check | "⚠️ Alert token expiring", 14 days ahead |
+| Weekly digest | Space | Monday 09:00 IST | Chats, visitors, contacts, unanswered questions, 👍/👎, errors |
+
+- Eval requests are signed with `ALERT_KEY`, so they don't trigger alerts or count in the stats.
+- Stats are saved, encrypted, to the GitHub Actions variable `AGENT_STATS`, so restarts don't reset them. This needs the token's **Variables** permission; without it, stats reset whenever the Space restarts.
+- Rate limits: 30 messages per 10 minutes and 200 per day per visitor, 400 per hour overall, 6,000 characters per message.
 
 ## 🐛 Troubleshooting
 
 ### Every message returns "technical hiccup"
-- Check the Space logs. The most common cause is that Groq retired the model; set `GROQ_MODEL` to a current one from https://console.groq.com/docs/models.
+- You should also have a "🚨" Telegram alert. Check the Space logs: the most common cause is that Groq retired both models. Set `GROQ_MODEL` (and `GROQ_FALLBACK_MODEL`) to current ones from https://console.groq.com/docs/models.
 - Check that `GROQ_API_KEY` is set and valid.
 
 ### App sleeping / not responding
@@ -103,11 +125,11 @@ python app.py                 # http://localhost:7860
 
 Hugging Face Spaces block `api.telegram.org`, so the Space triggers the **Send alert** workflow (`.github/workflows/alert.yml`) and GitHub's runner messages Telegram. Alerts arrive about 20-40 seconds later. The repo is public and workflow inputs are visible to anyone, so the Space encrypts each alert with `ALERT_KEY` and only the workflow decrypts it. Nothing readable appears in the Actions UI or logs.
 
-1. **Create the bot:** in Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. Copy the token (`123456789:AA...`).
-2. **Start the bot:** open your new bot and send it any message. Bots can't message you until you do.
-3. **Get your chat ID:** message [@userinfobot](https://t.me/userinfobot); it replies with your numeric ID.
+1. **Create the bot:** in Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. Copy the whole token, including the colon (`123456789:AA...`).
+2. **Start the bot:** open your new bot from the `t.me/...` link BotFather gives you and send it any message. Bots can't message you until you do.
+3. **Get your chat ID:** open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and find `"chat":{"id":...}`. If `result` is empty, message the bot again and refresh.
 4. **Generate an encryption key:** run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 5. **Add GitHub repo secrets** (repo → Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_KEY`.
-6. **Create a GitHub token:** go to GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate. Under Repository access choose *Only select repositories* → this repo. Under Permissions, set **Actions: Read and write** (nothing else). Note the expiry date; alerts stop when it expires.
+6. **Create a GitHub token** at https://github.com/settings/personal-access-tokens/new: *Only select repositories* → this repo; Repository permissions **Actions: Read and write** and **Variables: Read and write**. Note the expiry date; the Space warns you 14 days before.
 7. **Add Space secrets:** `GITHUB_ALERT_TOKEN` (the token from step 6) and `ALERT_KEY` (same key as step 4). The Space restarts by itself.
 8. **Test:** ask the bot something it can't answer; you should get a "❓ Unanswered question" message.
