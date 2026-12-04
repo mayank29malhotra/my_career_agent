@@ -1,0 +1,38 @@
+name: Send alert
+run-name: Alert
+
+# Triggered by the Space (app.py notify()) because HF Spaces block api.telegram.org.
+# The payload is encrypted; see scripts/send_telegram_alert.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: Encrypted alert (Fernet)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  telegram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install -q cryptography
+
+      - name: Send to Telegram
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+          ALERT_KEY: ${{ secrets.ALERT_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/send_telegram_alert.py

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import gradio as gr
 import requests
+from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 
 from utils.llm_utils import stream_chat
@@ -18,11 +19,12 @@ logger = logging.getLogger("career_agent")
 NAME = "Mayank Malhotra"
 FIRST_NAME = NAME.split()[0]
 LINKEDIN_URL = os.getenv("LINKEDIN_URL", "https://www.linkedin.com/in/mayank-malhotra-858917217")
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-# Hugging Face Spaces block api.telegram.org, so on the Space this points at the
-# Cloudflare Worker relay in scripts/telegram_relay_worker.js.
-TELEGRAM_API_BASE = (os.getenv("TELEGRAM_API_BASE") or "https://api.telegram.org").rstrip("/")
+# Alerts go Space -> GitHub Actions (alert.yml) -> Telegram, because HF Spaces block
+# api.telegram.org. The repo is public, so alert text is encrypted with ALERT_KEY.
+GITHUB_ALERT_TOKEN = os.getenv("GITHUB_ALERT_TOKEN", "").strip()
+ALERT_KEY = os.getenv("ALERT_KEY", "").strip()
+ALERT_REPO = os.getenv("ALERT_REPO", "mayank29malhotra/my_career_agent")
+ALERT_DISPATCH_URL = f"https://api.github.com/repos/{ALERT_REPO}/actions/workflows/alert.yml/dispatches"
 TELEGRAM_MAX_CHARS = 4000
 
 ME_DIR = Path(__file__).resolve().parent / "me"
@@ -122,22 +124,31 @@ Today's date is {today:%d %B %Y}.
 # -------------------------------------------------------------------- tools
 
 def notify(title: str, body: str) -> bool:
-    """Send a Telegram message to me. Plain text, so visitor input can't break formatting."""
-    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        logger.warning("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set; notification not sent: %s", title)
+    """Queue a Telegram message to me via the alert.yml GitHub workflow."""
+    if not (GITHUB_ALERT_TOKEN and ALERT_KEY):
+        logger.warning("GITHUB_ALERT_TOKEN/ALERT_KEY not set; notification not sent: %s", title)
         return False
     text = f"{title}\n\n{body}"[:TELEGRAM_MAX_CHARS]
     try:
+        payload = Fernet(ALERT_KEY).encrypt(text.encode("utf-8")).decode()
         response = requests.post(
-            f"{TELEGRAM_API_BASE}/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": TELEGRAM_CHAT_ID, "text": text, "disable_web_page_preview": True},
+            ALERT_DISPATCH_URL,
+            headers={
+                "Authorization": f"Bearer {GITHUB_ALERT_TOKEN}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json={"ref": "main", "inputs": {"payload": payload}},
             timeout=10,
         )
         response.raise_for_status()
         return True
+    except ValueError:
+        logger.error("ALERT_KEY is not a valid Fernet key")
+        return False
     except requests.RequestException as exc:
-        # Log the error type only: the request URL contains the bot token.
-        logger.error("Failed to send Telegram notification (%s)", type(exc).__name__)
+        status = getattr(exc.response, "status_code", None)
+        logger.error("Failed to dispatch alert workflow (%s %s)", type(exc).__name__, status or "")
         return False
 
 

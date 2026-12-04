@@ -68,9 +68,8 @@ python app.py                 # http://localhost:7860
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `GROQ_API_KEY` | Yes | Groq API key |
-| `TELEGRAM_BOT_TOKEN` | Recommended | Bot token for alerts. Without the Telegram values, alerts are skipped. |
-| `TELEGRAM_CHAT_ID` | Recommended | Your Telegram chat ID (where alerts go) |
-| `TELEGRAM_API_BASE` | Yes, if using Telegram on HF | Cloudflare Worker relay URL. Spaces block `api.telegram.org`. |
+| `GITHUB_ALERT_TOKEN` | Recommended | Fine-grained GitHub token that triggers the alert workflow. Without it, alerts are skipped. |
+| `ALERT_KEY` | Recommended | Encryption key for alerts (same value as the `ALERT_KEY` GitHub secret) |
 | `GROQ_MODEL` | No | Overrides the model (default `openai/gpt-oss-120b`). Change this when Groq retires a model. |
 | `LINKEDIN_URL` | No | Contact link shown to visitors |
 
@@ -85,17 +84,20 @@ python app.py                 # http://localhost:7860
 - If it shows as disabled in the Actions tab, click **Enable workflow** once.
 
 ### No Telegram alerts
-- Check the Space logs for "Failed to send Telegram notification" or "not set".
-- Check that you've sent your bot at least one message (bots can't message you first) and that `TELEGRAM_CHAT_ID` is your own ID.
-- Check that `TELEGRAM_API_BASE` is your Worker URL with no trailing path. Opening it in a browser should show "Not found"; that's expected.
+- **Space logs** show "not set" or "Failed to dispatch alert workflow (HTTPError 401/403/404)": the token is missing, has expired, or lacks *Actions: Read and write* on this repo.
+- **Actions → Send alert** run failed:
+  - "Could not decrypt": `ALERT_KEY` differs between the Space and GitHub.
+  - "Telegram responded 400/401/403": check `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`, and that you've sent your bot at least one message.
 
 ## 🔔 Telegram alerts setup
 
-Hugging Face Spaces block `api.telegram.org`, so alerts go through a small free Cloudflare Worker that only forwards `sendMessage` calls.
+Hugging Face Spaces block `api.telegram.org`, so the Space triggers the **Send alert** workflow (`.github/workflows/alert.yml`) and GitHub's runner messages Telegram. Alerts arrive about 20-40 seconds later. The repo is public and workflow inputs are visible to anyone, so the Space encrypts each alert with `ALERT_KEY` and only the workflow decrypts it. Nothing readable appears in the Actions UI or logs.
 
 1. **Create the bot:** in Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. Copy the token (`123456789:AA...`).
 2. **Start the bot:** open your new bot and send it any message. Bots can't message you until you do.
 3. **Get your chat ID:** message [@userinfobot](https://t.me/userinfobot); it replies with your numeric ID.
-4. **Deploy the relay:** sign up free at https://dash.cloudflare.com, go to **Workers & Pages → Create → Create Worker**, name it e.g. `telegram-relay`, and **Deploy**. Then **Edit code**, paste `scripts/telegram_relay_worker.js` and **Deploy** again. Copy the URL (`https://telegram-relay.<you>.workers.dev`).
-5. **Set Space secrets:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_BASE` (the Worker URL). The Space restarts by itself.
-6. **Test:** ask the bot something it can't answer; you should get a "❓ Unanswered question" message.
+4. **Generate an encryption key:** run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+5. **Add GitHub repo secrets** (repo → Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_KEY`.
+6. **Create a GitHub token:** go to GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate. Under Repository access choose *Only select repositories* → this repo. Under Permissions, set **Actions: Read and write** (nothing else). Note the expiry date; alerts stop when it expires.
+7. **Add Space secrets:** `GITHUB_ALERT_TOKEN` (the token from step 6) and `ALERT_KEY` (same key as step 4). The Space restarts by itself.
+8. **Test:** ask the bot something it can't answer; you should get a "❓ Unanswered question" message.
