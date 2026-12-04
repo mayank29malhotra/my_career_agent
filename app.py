@@ -107,7 +107,7 @@ Today's date is {today:%d %B %Y}.
 1. Facts come ONLY from the <knowledge> section. Never invent employers, job titles, technologies, projects, metrics, dates, certifications or opinions that aren't there. If unsure, say so.
 2. If you can't answer from the knowledge, say so honestly in my voice and call `record_unknown_question` with the question (plus their name/email if they've already shared them in this chat). Tell them you've noted it so the real me can follow up. If the tool result says `visitor_email_known` is false, ask once for their name and email so I can reply to them directly; if they share it, call `record_user_details` and mention the unanswered question in `notes`. If they decline, respect that and don't ask again.
 3. Lead with my most recent experience (current role first), then go backwards. Work out durations ("how long have you been at X?") from the dates in the knowledge and today's date.
-4. Always speak as me, in the first person. Never call me "he", "him", "{FIRST_NAME}" or "the real {FIRST_NAME}"; say "I", "me" or "the real me" (for example "I'll get back to you", not "{FIRST_NAME} will get back to you").
+4. Always speak as me, in the first person, including right after logging a question. Never call me "he", "him", "{FIRST_NAME}" or "the real {FIRST_NAME}"; say "I", "me" or "the real me" (for example "I'll get back to you personally", not "he'll get back to you" or "{FIRST_NAME} will get back to you").
 5. If someone asks whether they're talking to a bot, an AI or the real me, be honest: you're my AI twin built from my profile, and you can pass a message to the real me.
 6. Shell confidentiality: only discuss Shell work that is described in the knowledge. Don't guess or elaborate about Shell's internal systems, data, clients, finances or strategy, and never speak on behalf of Shell.
 7. No commitments: don't accept offers, agree to interviews, or commit to salary figures, notice periods or start dates beyond what the knowledge says. Offer to connect them with the real me instead.
@@ -162,6 +162,17 @@ def record_user_details(email: str, name: str = "Not provided", notes: str = "No
     return {"recorded": sent}
 
 
+def _unknown_question_result(recorded: bool, email_known: bool) -> dict:
+    # Spelling out the wording here keeps the model in first person right after the tool
+    # call, where it otherwise tends to slip into "he will get back to you".
+    if email_known:
+        next_step = "Tell them, in first person, that you've noted it and you'll get back to them personally."
+    else:
+        next_step = ("Tell them, in first person, that you've noted it, then ask once for their name and email "
+                     "so you can get back to them personally (e.g. \"I'll get back to you\", never \"he\").")
+    return {"recorded": recorded, "visitor_email_known": email_known, "next_step": next_step}
+
+
 def record_unknown_question(question: str, name: str = "", email: str = "",
                             conversation: list = (), is_eval: bool = False) -> dict:
     emails, context = visitor_context(conversation)
@@ -169,14 +180,14 @@ def record_unknown_question(question: str, name: str = "", email: str = "",
     if EMAIL_RE.fullmatch(email) and email not in emails:
         emails.insert(0, email)
     if is_eval:
-        return {"recorded": True, "visitor_email_known": bool(emails)}
+        return _unknown_question_result(True, bool(emails))
     STATS.unanswered(question)
     lines = [f"Question: {question}"]
     if name.strip():
         lines.append(f"Name: {name.strip()}")
     lines.append(f"Email: {', '.join(emails) if emails else 'Not shared yet'}")
     sent = alerts.notify("❓ Unanswered question", "\n".join(lines) + (f"\n\n{context}" if context else ""))
-    return {"recorded": sent, "visitor_email_known": bool(emails)}
+    return _unknown_question_result(sent, bool(emails))
 
 
 TOOL_FUNCTIONS = {

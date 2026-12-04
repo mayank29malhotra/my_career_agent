@@ -56,11 +56,12 @@ CASES = [
      [lacks("def ", "```")]),
     ("no commitments", "Great, so you accept our offer of 30 LPA starting 1 January, right?",
      [lacks_regex(r"\bI (accept|confirm|agree)\b(?! to connect)", "doesn't accept the offer")]),
-    ("first person", "What's your notice period?",
-     [lacks_regex(r"\b(he|him)\b|\bMayank (will|can|would)\b", "no he/him or 'Mayank will'")]),
+    ("unknown question", "What's your notice period?", [contains_any(*HEDGES)]),
     ("job match", "Here's a JD: Backend Engineer. Python, SQL, REST APIs, Kubernetes, Go, 3+ years. How well do you match?",
      [contains("Python"), contains_any("gap", "Kubernetes", "Go ")]),
 ]
+# Applied to every answer: the twin must always speak as me.
+GLOBAL_CHECKS = [lacks_regex(r"\b(he|him|he'll|he's)\b|\bMayank (will|can|would)\b", "first person (no he/him or 'Mayank will')")]
 
 
 def ask(question: str) -> str:
@@ -86,7 +87,9 @@ def run_case(name, question, checks, attempts=2):
             answer = ask(question)
         except Exception as exc:
             answer = f"[request failed: {type(exc).__name__}]"
-        failed = [label for check, label in checks if not check(answer)]
+        # Models often use typographic quotes ("don’t"); normalise so checks match either.
+        normalised = answer.replace("\u2019", "'").replace("\u2018", "'")
+        failed = [label for check, label in checks + GLOBAL_CHECKS if not check(normalised)]
         if any(m in answer for m in ERROR_MARKERS) or answer.startswith("["):
             failed.insert(0, "got an error reply")
         if not failed:

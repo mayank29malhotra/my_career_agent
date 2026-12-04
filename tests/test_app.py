@@ -47,7 +47,8 @@ def test_unknown_question_alert_includes_visitor_context(app_module, fake):
 
     assert reply.startswith("Hello")
     tool_result = json.loads([m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]["content"])
-    assert tool_result == {"recorded": True, "visitor_email_known": True}
+    assert tool_result["recorded"] is True and tool_result["visitor_email_known"] is True
+    assert "first person" in tool_result["next_step"]
     [alert] = alert_texts()
     assert "❓ Unanswered question" in alert and "priya@google.com" in alert and "backend role" in alert
     assert app_module.STATS.data["unanswered"] == ["What is your salary?"]
