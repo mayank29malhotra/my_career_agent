@@ -19,7 +19,7 @@ An AI twin of me that answers questions about my career in the first person, bui
 - **AI twin**: speaks as me in the first person and is honest that it's an AI when asked
 - **Grounded answers**: only uses facts from `me/`; questions it can't answer are sent to me instead of being made up
 - **Guardrails**: stays on topic, won't reveal its prompt, won't make commitments (offers, salary, dates), and doesn't speculate about Shell-internal matters
-- **Lead capture**: ntfy push alerts for new contacts (with context) and unanswered questions
+- **Lead capture**: Telegram alerts for new contacts (with context) and unanswered questions
 - **Streaming chat UI** with example questions (Gradio)
 - **Always on**: an hourly GitHub Action keeps the free Hugging Face Space awake
 
@@ -56,7 +56,7 @@ Review `me/linkedin.txt`, then commit and push. The **Sync to Hugging Face Space
 
 ```powershell
 pip install -r requirements.txt
-Copy-Item .env.example .env   # then add GROQ_API_KEY and NTFY_TOPIC
+Copy-Item .env.example .env   # then add GROQ_API_KEY and the TELEGRAM_* values
 python app.py                 # http://localhost:7860
 ```
 
@@ -68,7 +68,9 @@ python app.py                 # http://localhost:7860
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `GROQ_API_KEY` | Yes | Groq API key |
-| `NTFY_TOPIC` | Recommended | ntfy topic for alerts. Topics are public to anyone who knows the name, so use a long random one. Without it, alerts are skipped. |
+| `TELEGRAM_BOT_TOKEN` | Recommended | Bot token for alerts. Without the Telegram values, alerts are skipped. |
+| `TELEGRAM_CHAT_ID` | Recommended | Your Telegram chat ID (where alerts go) |
+| `TELEGRAM_API_BASE` | Yes, if using Telegram on HF | Cloudflare Worker relay URL. Spaces block `api.telegram.org`. |
 | `GROQ_MODEL` | No | Overrides the model (default `openai/gpt-oss-120b`). Change this when Groq retires a model. |
 | `LINKEDIN_URL` | No | Contact link shown to visitors |
 
@@ -82,5 +84,18 @@ python app.py                 # http://localhost:7860
 - Free Spaces sleep after 48h without traffic. `.github/workflows/keep_alive.yml` pings the Space hourly, restarts it through the HF API if it's asleep (using the `hf_token` repo secret), and re-enables itself so GitHub doesn't disable it after 60 days of repo inactivity.
 - If it shows as disabled in the Actions tab, click **Enable workflow** once.
 
-### No ntfy alerts
-- Make sure `NTFY_TOPIC` is set on the Space and that you're subscribed to the same topic in the ntfy app.
+### No Telegram alerts
+- Check the Space logs for "Failed to send Telegram notification" or "not set".
+- Check that you've sent your bot at least one message (bots can't message you first) and that `TELEGRAM_CHAT_ID` is your own ID.
+- Check that `TELEGRAM_API_BASE` is your Worker URL with no trailing path. Opening it in a browser should show "Not found"; that's expected.
+
+## 🔔 Telegram alerts setup
+
+Hugging Face Spaces block `api.telegram.org`, so alerts go through a small free Cloudflare Worker that only forwards `sendMessage` calls.
+
+1. **Create the bot:** in Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. Copy the token (`123456789:AA...`).
+2. **Start the bot:** open your new bot and send it any message. Bots can't message you until you do.
+3. **Get your chat ID:** message [@userinfobot](https://t.me/userinfobot); it replies with your numeric ID.
+4. **Deploy the relay:** sign up free at https://dash.cloudflare.com, go to **Workers & Pages → Create → Create Worker**, name it e.g. `telegram-relay`, and **Deploy**. Then **Edit code**, paste `scripts/telegram_relay_worker.js` and **Deploy** again. Copy the URL (`https://telegram-relay.<you>.workers.dev`).
+5. **Set Space secrets:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_BASE` (the Worker URL). The Space restarts by itself.
+6. **Test:** ask the bot something it can't answer; you should get a "❓ Unanswered question" message.

@@ -1,6 +1,6 @@
 <!--
 FAQ: answers to questions visitors actually ask.
-Tip: check your ntfy "Unanswered question" alerts and add the good ones here.
+Tip: when you get an "Unanswered question" Telegram alert, add the answer here.
 Lines containing "TODO" and these comments are ignored by the agent. Everything here is public.
 Format:
 ## Question

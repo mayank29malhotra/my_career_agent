@@ -18,7 +18,12 @@ logger = logging.getLogger("career_agent")
 NAME = "Mayank Malhotra"
 FIRST_NAME = NAME.split()[0]
 LINKEDIN_URL = os.getenv("LINKEDIN_URL", "https://www.linkedin.com/in/mayank-malhotra-858917217")
-NTFY_TOPIC = os.getenv("NTFY_TOPIC", "").strip()
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+# Hugging Face Spaces block api.telegram.org, so on the Space this points at the
+# Cloudflare Worker relay in scripts/telegram_relay_worker.js.
+TELEGRAM_API_BASE = (os.getenv("TELEGRAM_API_BASE") or "https://api.telegram.org").rstrip("/")
+TELEGRAM_MAX_CHARS = 4000
 
 ME_DIR = Path(__file__).resolve().parent / "me"
 KNOWLEDGE_FILES = [
@@ -116,21 +121,23 @@ Today's date is {today:%d %B %Y}.
 
 # -------------------------------------------------------------------- tools
 
-def push(text: str, title: str = "Career agent", priority: int = 3) -> bool:
-    if not NTFY_TOPIC:
-        logger.warning("NTFY_TOPIC not set; notification not sent: %s", title)
+def notify(title: str, body: str) -> bool:
+    """Send a Telegram message to me. Plain text, so visitor input can't break formatting."""
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        logger.warning("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set; notification not sent: %s", title)
         return False
+    text = f"{title}\n\n{body}"[:TELEGRAM_MAX_CHARS]
     try:
         response = requests.post(
-            f"https://ntfy.sh/{NTFY_TOPIC}",
-            data=text.encode("utf-8"),
-            headers={"Title": title, "Priority": str(priority), "Tags": "robot"},
-            timeout=5,
+            f"{TELEGRAM_API_BASE}/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+            json={"chat_id": TELEGRAM_CHAT_ID, "text": text, "disable_web_page_preview": True},
+            timeout=10,
         )
         response.raise_for_status()
         return True
-    except requests.RequestException:
-        logger.exception("Failed to send ntfy notification")
+    except requests.RequestException as exc:
+        # Log the error type only: the request URL contains the bot token.
+        logger.error("Failed to send Telegram notification (%s)", type(exc).__name__)
         return False
 
 
@@ -138,12 +145,12 @@ def record_user_details(email: str, name: str = "Not provided", notes: str = "No
     email = email.strip()
     if not EMAIL_RE.fullmatch(email):
         return {"recorded": False, "error": "That doesn't look like a valid email address; ask them to double-check it."}
-    sent = push(f"Name: {name}\nEmail: {email}\nNotes: {notes}", title="New contact", priority=4)
+    sent = notify("🤝 New contact", f"Name: {name}\nEmail: {email}\nNotes: {notes}")
     return {"recorded": sent}
 
 
 def record_unknown_question(question: str) -> dict:
-    return {"recorded": push(question, title="Unanswered question")}
+    return {"recorded": notify("❓ Unanswered question", question)}
 
 
 TOOL_FUNCTIONS = {

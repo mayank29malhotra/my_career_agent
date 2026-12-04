@@ -40,7 +40,7 @@ Facts already on your LinkedIn are filled in below; add the missing depth.
 - TODO Platform, tech, users, my role:
 
 ## This AI twin
-- An AI version of me that answers questions about my career, built with Python, Gradio and Groq, hosted on Hugging Face Spaces, with ntfy alerts for new contacts and unanswered questions.
+- An AI version of me that answers questions about my career, built with Python, Gradio and Groq, hosted on Hugging Face Spaces, with Telegram alerts for new contacts and unanswered questions.
 - TODO Anything else you want to say about it:
 
 ## TODO Other recent AI projects (RAG, vector databases, agents, etc.)
