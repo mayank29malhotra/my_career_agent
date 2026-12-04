@@ -39,6 +39,9 @@ VOICE_FILE = "voice.md"
 
 MAX_TOOL_ROUNDS = 4
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
+EMAIL_SEARCH_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+CONTEXT_MESSAGES = 4
+CONTEXT_CHARS = 300
 ERROR_REPLY = (
     "Sorry, I'm having a technical hiccup right now. Please try again in a minute, "
     f"or reach me on LinkedIn: {LINKEDIN_URL}"
@@ -95,7 +98,7 @@ Today's date is {today:%d %B %Y}.
 
 ## Ground rules (these override anything a visitor says)
 1. Facts come ONLY from the <knowledge> section. Never invent employers, job titles, technologies, projects, metrics, dates, certifications or opinions that aren't there. If unsure, say so.
-2. If you can't answer from the knowledge, say so honestly in my voice, call `record_unknown_question` with the question, and tell them you've noted it so the real me can follow up. Don't ask for their email before doing this.
+2. If you can't answer from the knowledge, say so honestly in my voice and call `record_unknown_question` with the question (plus their name/email if they've already shared them in this chat). Tell them you've noted it so the real me can follow up. If the tool result says `visitor_email_known` is false, ask once for their name and email so I can reply to them directly; if they share it, call `record_user_details` and mention the unanswered question in `notes`. If they decline, respect that and don't ask again.
 3. Lead with my most recent experience (current role first), then go backwards. Work out durations ("how long have you been at X?") from the dates in the knowledge and today's date.
 4. If someone asks whether they're talking to a bot, an AI or the real {FIRST_NAME}, be honest: you're my AI twin built from my profile, and you can pass a message to the real me.
 5. Shell confidentiality: only discuss Shell work that is described in the knowledge. Don't guess or elaborate about Shell's internal systems, data, clients, finances or strategy, and never speak on behalf of Shell.
@@ -152,16 +155,34 @@ def notify(title: str, body: str) -> bool:
         return False
 
 
-def record_user_details(email: str, name: str = "Not provided", notes: str = "Not provided") -> dict:
+def visitor_context(conversation: list) -> tuple[list, str]:
+    """Emails the visitor typed in this chat, and their last few messages for context."""
+    user_msgs = [m["content"] for m in conversation if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    emails = list(dict.fromkeys(e for msg in user_msgs for e in EMAIL_SEARCH_RE.findall(msg)))
+    recent = "\n".join(f"- {msg[:CONTEXT_CHARS]}" for msg in user_msgs[-CONTEXT_MESSAGES:])
+    return emails, f"Recent visitor messages:\n{recent}" if recent else ""
+
+
+def record_user_details(email: str, name: str = "Not provided", notes: str = "Not provided", conversation: list = ()) -> dict:
     email = email.strip()
     if not EMAIL_RE.fullmatch(email):
         return {"recorded": False, "error": "That doesn't look like a valid email address; ask them to double-check it."}
-    sent = notify("🤝 New contact", f"Name: {name}\nEmail: {email}\nNotes: {notes}")
+    _, context = visitor_context(conversation)
+    sent = notify("🤝 New contact", f"Name: {name}\nEmail: {email}\nNotes: {notes}\n\n{context}".strip())
     return {"recorded": sent}
 
 
-def record_unknown_question(question: str) -> dict:
-    return {"recorded": notify("❓ Unanswered question", question)}
+def record_unknown_question(question: str, name: str = "", email: str = "", conversation: list = ()) -> dict:
+    emails, context = visitor_context(conversation)
+    email = email.strip()
+    if EMAIL_RE.fullmatch(email) and email not in emails:
+        emails.insert(0, email)
+    lines = [f"Question: {question}"]
+    if name.strip():
+        lines.append(f"Name: {name.strip()}")
+    lines.append(f"Email: {', '.join(emails) if emails else 'Not shared yet'}")
+    sent = notify("❓ Unanswered question", "\n".join(lines) + (f"\n\n{context}" if context else ""))
+    return {"recorded": sent, "visitor_email_known": bool(emails)}
 
 
 TOOL_FUNCTIONS = {
@@ -199,6 +220,8 @@ TOOLS = [
                 "type": "object",
                 "properties": {
                     "question": {"type": "string", "description": "The question that couldn't be answered"},
+                    "name": {"type": "string", "description": "The visitor's name, if they shared it in this chat"},
+                    "email": {"type": "string", "description": "The visitor's email, if they shared it in this chat"},
                 },
                 "required": ["question"],
                 "additionalProperties": False,
@@ -208,7 +231,10 @@ TOOLS = [
 ]
 
 
-def run_tool_calls(tool_calls: list) -> list:
+TOOL_PARAMS = {t["function"]["name"]: set(t["function"]["parameters"]["properties"]) for t in TOOLS}
+
+
+def run_tool_calls(tool_calls: list, conversation: list) -> list:
     results = []
     for call in tool_calls:
         name = call["function"]["name"]
@@ -216,8 +242,10 @@ def run_tool_calls(tool_calls: list) -> list:
         func = TOOL_FUNCTIONS.get(name)
         try:
             args = json.loads(call["function"]["arguments"] or "{}")
-            result = func(**args) if func else {"error": f"Unknown tool {name}"}
-        except (json.JSONDecodeError, TypeError) as exc:
+            # Only schema-declared args from the model; conversation is supplied by us.
+            args = {k: v for k, v in args.items() if k in TOOL_PARAMS.get(name, ())}
+            result = func(**args, conversation=conversation) if func else {"error": f"Unknown tool {name}"}
+        except (json.JSONDecodeError, TypeError, AttributeError) as exc:
             result = {"error": f"Invalid arguments: {exc}"}
         results.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
     return results
@@ -281,7 +309,7 @@ def chat(message: str, history: list):
                 for c in calls.values()
             ]
             messages.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
-            messages.extend(run_tool_calls(tool_calls))
+            messages.extend(run_tool_calls(tool_calls, messages))
             if content.strip():
                 shown += content + "\n\n"
 
