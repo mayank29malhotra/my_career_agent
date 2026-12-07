@@ -147,7 +147,11 @@ def poll() -> int:
             send(HOW_TO)
         return 0
 
-    doc = docs[-1]
+    # Every file, in the order sent: installments often arrive together and must all be combined.
+    return max(handle_document(doc) for doc in docs)
+
+
+def handle_document(doc: dict) -> int:
     file_name = Path(doc.get("file_name") or "upload").name
     if not file_name.lower().endswith((".pdf", ".zip")):
         send(f"⚠️ {file_name} isn't a PDF or ZIP.\n\n{HOW_TO}")

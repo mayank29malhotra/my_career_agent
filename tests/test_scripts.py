@@ -132,6 +132,18 @@ def test_installments_without_work_history_first_are_combined(fake, tmp_path):
     assert all(s in text for s in ("Backend + AI engineer", "Retrieval-Augmented", "Shell", "Vellore"))
 
 
+def test_installments_sent_together_are_all_processed(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+    fake.telegram_files.update({"a.zip": _linkedin_zip("Profile.csv"), "b.zip": _linkedin_zip("Positions.csv")})
+    fake.telegram_updates = [_doc_update(1, 42, "a.zip", "a.zip"), _doc_update(2, 42, "b.zip", "b.zip")]
+
+    assert _poll(work, tmp_path).returncode == 0
+    replies = [m["text"] for m in fake.telegram_sent]
+    assert replies[0].startswith("📦") and replies[1].startswith("✅") and len(replies) == 2
+    text = _pushed(git, remote, tmp_path)
+    assert "Backend + AI engineer" in text and "Shell" in text
+
+
 def test_installments_with_work_history_first_update_then_extend(fake, tmp_path):
     remote, work, git = _sandbox_repo(tmp_path)
 
