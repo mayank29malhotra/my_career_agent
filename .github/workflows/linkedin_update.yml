@@ -6,7 +6,9 @@ name: LinkedIn update
 
 on:
   schedule:
-    - cron: '*/30 * * * *'  # check the bot for new files (GitHub may delay this)
+    # Normally the Space starts this every 15 min (see background_loop in app.py), because
+    # GitHub often delays schedules by hours. This is only a backup for when the Space is down.
+    - cron: '0 */3 * * *'
     - cron: '30 3 1 * *'    # monthly reminder, 09:00 IST on the 1st
   workflow_dispatch:
     inputs:

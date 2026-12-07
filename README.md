@@ -44,7 +44,7 @@ In the `.md` files, HTML comments and any line containing `TODO` are ignored, so
 
 LinkedIn doesn't offer an API for reading your own profile outside the EU/EEA, and scraping is against its terms, so getting the file out of LinkedIn stays manual. Everything after that is automatic.
 
-**From Telegram (recommended, works from your phone):** send your LinkedIn profile PDF (linkedin.com on desktop → your profile → **More → Save to PDF**) or your data-export ZIP to your alert bot. The **LinkedIn update** workflow (`.github/workflows/linkedin_update.yml`) checks the bot every 30 minutes; run it from the Actions tab for an immediate update. It:
+**From Telegram (recommended, works from your phone):** send your LinkedIn profile PDF (linkedin.com on desktop → your profile → **More → Save to PDF**) or your data-export ZIP to your alert bot. The **LinkedIn update** workflow (`.github/workflows/linkedin_update.yml`) checks the bot every 15 minutes: the Space starts it, since GitHub's own schedules are often delayed by hours. A 3-hourly schedule is the backup when the Space is down, and you can always run it from the Actions tab. It:
 - extracts and sanitizes the file, then commits `me/linkedin.txt` and redeploys the Space
 - replies in Telegram with what changed (or why nothing did)
 - only accepts files from your `TELEGRAM_CHAT_ID`; messages from anyone else are ignored

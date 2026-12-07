@@ -434,9 +434,13 @@ def build_demo() -> gr.ChatInterface:
     return demo
 
 
+LINKEDIN_POLL_SECONDS = 900
+
+
 def background_loop(interval: float = 300) -> None:
-    """Persist stats, send the Monday digest and check the alert token's expiry."""
-    last_token_check = 0.0
+    """Persist stats, send the Monday digest, check the alert token's expiry, and start the
+    LinkedIn update workflow every 15 minutes so files sent to the bot are picked up promptly."""
+    last_token_check = last_linkedin_poll = 0.0
     while True:
         try:
             STATS.save()
@@ -444,6 +448,9 @@ def background_loop(interval: float = 300) -> None:
             if time.monotonic() - last_token_check > 86400:
                 alerts.daily_token_check()
                 last_token_check = time.monotonic()
+            if time.monotonic() - last_linkedin_poll >= LINKEDIN_POLL_SECONDS:
+                alerts.trigger_workflow("linkedin_update.yml", {"mode": "poll"})
+                last_linkedin_poll = time.monotonic()
         except Exception:
             logger.exception("Background task failed")
         time.sleep(interval)

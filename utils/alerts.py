@@ -75,6 +75,26 @@ def notify(title: str, body: str, throttle_key: str = "", throttle_seconds: floa
     return True
 
 
+def trigger_workflow(workflow: str, inputs: dict | None = None) -> bool:
+    """Start a workflow run now. Manual triggers start within seconds, unlike GitHub's
+    scheduled runs, which are often delayed by hours on small repos."""
+    if not GITHUB_ALERT_TOKEN:
+        return False
+    try:
+        response = requests.post(
+            f"{GITHUB_API}/repos/{ALERT_REPO}/actions/workflows/{workflow}/dispatches",
+            headers=github_headers(),
+            json={"ref": "main", "inputs": inputs or {}},
+            timeout=10,
+        )
+        response.raise_for_status()
+        return True
+    except requests.RequestException as exc:
+        status = getattr(exc.response, "status_code", None)
+        logger.warning("Failed to trigger %s (%s %s)", workflow, type(exc).__name__, status or "")
+        return False
+
+
 def check_token_expiry(headers) -> None:
     """GitHub reports a fine-grained token's expiry on every response; warn me before it lapses."""
     raw = headers.get("github-authentication-token-expiration")

@@ -10,6 +10,11 @@ def _expiry_in(days):
     return (datetime.now(timezone.utc) + timedelta(days=days, hours=1)).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
+def test_trigger_workflow_dispatches_on_main(app_module, fake):
+    assert alerts.trigger_workflow("linkedin_update.yml", {"mode": "poll"}) is True
+    assert fake.dispatches[-1] == {"ref": "main", "inputs": {"mode": "poll"}}
+
+
 def test_token_expiry_warning_only_when_close_and_once_a_day(app_module, fake):
     alerts.check_token_expiry({"github-authentication-token-expiration": _expiry_in(60)})
     assert fake.dispatches == []
