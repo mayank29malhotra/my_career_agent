@@ -1,96 +1,197 @@
-Contact
+# PROFILE
 
-www.linkedin.com/in/mayank-
-malhotra-858917217 (LinkedIn)
-Top Skills
-Vector Databases
-Retrieval-Augmented Generation
-(RAG)
-Transformers
-Certifications
-ISA-British Council - ICT SKILLS
-Data Science and Advanced
-Analytics - Value Added Course
-BE10x Ai Tools Workshop
-AI for Accessibility
-Learn Android Application
-Development (Free Course)
-Mayank Malhotra
-Associate Software Engineer @ Shell India Private Limited || Ai
-Enthusiast || Backend Engineer
-Delhi, India
-Summary
-Associate Software Engineer @ Shell | Flutter & Android Dev | AI &
-Automation Enthusiast | Building Scalable Apps
-I'm a Computer Science graduate from VIT-AP (CGPA: 9.45)
-currently working as an Associate Software Engineer at Shell India.
-My focus spans automation, mobile app development, and building
-impactful products through smart tech.
-Over the past few years, I've engineered mobile applications using
-Flutter and Android (Java), automated cloud-based solutions using
-Python and C#, and explored the power of AI/ML, especially through
-OpenAI's GPT models.
-Key highlights:
-- Created InterVSim, an AI interview simulator using GPT-3.5.
-- Built a Telegram bot that tracks real-time product availability using
-Flask, Selenium, and Render.
-- Designed a full-featured Night Canteen App with payment,
-ordering, and staff access.
-- Automated repetitive tasks at Shell, including reports and image
-pipelines, saving hours of manual effort.
-Tech stack:
-Java, Flutter, Python, C#, .NET, SQL, Firebase, REST APIs,
-OpenAI, ML Kit
-Currently learning: AI/ML, advanced automation, and scalable
-backend systems.
+Name: Mayank Malhotra
+Headline: Backend Engineer · AI Systems & Agentic Automation | Python · FastAPI · LLMs
 
-Let’s connect if you're working on exciting AI-powered solutions,
-mobile tech, or automation tools. I’m always open to collaboration
-and innovative side projects.
-Experience
-Shell
-Associate Software Engineer
-August 2024 - Present
-Bengaluru, Karnataka, India
-Automated iHawk monthly analysis reports using Python, reducing manual
-processing time from 4 hours to just 1 hour.
-Contributing to the Espir Supplier Application database upgrade using C# and
-SQL, improving performance and maintainability.
-Developed a Continuous Improvement script to bulk-download images from
-HoloBuilder, reducing manual effort from months to hours and removing
-reliance on Holoviewer.
-Heliverse
-Flutter Developer Intern
-January 2024 - August 2024
-Gurugram, Haryana, India
-Vellore Institute of Technology
-Student
-May 2020 - May 2024
-India
-Coolbrains Innovation PVT LTD
-Flutter developer intern
-August 2023 - October 2023
-Remote
-- Developed a letter generation feature utilizing OPEN AI's GPT-3.5 API.
-- Developed a Text Recognition from Image Feature Using Flutter ML Kit
-- Complete User Interface for the DigiFy App
-Coolbrains Innovation Pvt. Ltd
-Android Intern
+Summary:
+Associate Software Engineer at Shell with a strong focus on backend engineering and intelligent automation systems. I design and build backend services using Python, C#, SQL, and REST APIs, with hands-on experience in database upgrades, authentication (SSO), performance optimization, and large-scale workflow automation in production environments. At Shell, I’ve delivered production-grade automation systems that reduced manual effort from hours and months to minutes, contributed to legacy system modernization, and built reliable backend solutions supporting business-critical reporting and operations.Recognized with the Shell Recognition Award (SRA) and a Certificate of Appreciation (Q1 2026) for high-impact backend automation, cost savings, and contributions to engineering initiatives.Beyond core backend development, I’m building AI-powered backend systems and agentic workflows — designing systems that combine LLMs with structured tool execution, state management, and real-world integrations to solve practical automation problems. I also built an AI-powered orchestration platform (Orion) — a production-style backend system with multi-agent routing, API-first design, reliability patterns (rate limiting, circuit breaker), and observability (logging, metrics, tracing). It serves as an interactive portfolio and demonstrates how I approach building scalable AI-backed systems. Core strengths: • Backend Engineering (API design, data modeling, system architecture) • System Design (LLD + HLD) • SQL optimization &amp; performance tuning • Automation &amp; internal tooling • AI-powered backend systems (LLMs + orchestration) 🔗 Interactive portfolio: https://huggingface.co/spaces/yomayank/carrer_agent
 
-January 2023 - February 2023
-Delhi, India
-- Created login and dashboard user interface for an Android app.
-Implemented email login functionality using Firebase.
-- Gained hands-on experience in Android development, UI/UX design, and API
-integration.
-- My internship is an invaluable learning experience that allowed me to grow
-both professionally and personally
-Android Club VIT-AP
-Core Team Lead
-September 2021 - September 2022
-India
-Education
-Vellore Institute of Technology
-Bachelor of Technology - BTech, cse core · (2020 - 2024)
-Jaspal Kaur Public School
- · (2006 - 2020)
+Industry: Software Development
+Location: Bengaluru, Karnataka, India
+
+# WORK EXPERIENCE (Most Recent First)
+
+## Associate Software Engineer at Shell
+Duration: Aug 2024 -
+Location: Bengaluru
+
+Working on backend system modules involving database setup, secure authentication (SSO), and monthly analytics/reporting pipelines for internal user statistics and operational dashboards.  Led SQLite database migration for a C#/.NET legacy application, improving maintainability and enabling smoother schema evolution.  Designed and automated monthly analytics and terminal statistics pipelines (iHawk), eliminating manual reporting workflows and significantly improving operational efficiency.  Built backend automation for cloud storage and third-party system statistics, enabling reliable and repeatable data extraction and reporting for business stakeholders.  Developed a vendor data ingestion automation that eliminated recurring dependencies and delivered five-figure cost savings within the first few months.  Created automation scripts for third-party media and data ingestion, reducing manual effort from weeks/months to hours and improving workflow reliability.  Actively contributing to user statistics implementation modules, including database configuration, access control, and scheduled report generation.  Serving as L3 support for 5+ vendor-integrated applications, handling production issues, root-cause analysis, and coordination with external vendors.  Recognized with an SRA Award for automation impact and cost savings delivered through backend tooling and process optimization.  Collaborated with cross-functional teams and stakeholders to identify automation opportunities and deliver scalable backend solutions.  Recognized with the Shell Recognition Award (SRA) for delivering high-impact backend automation and measurable cost savings through process optimization and system improvements.  Awarded a Certificate of Appreciation for valuable contributions to IDT projects and engineering initiatives (Q1 2026), recognizing consistent delivery and ownership in production systems.
+
+## Flutter Developer Intern at Heliverse
+Duration: Jan 2024 - Aug 2024
+Location: Gurugram, Haryana, India
+
+## Flutter developer intern at Coolbrains Innovation PVT LTD
+Duration: Aug 2023 - Oct 2023
+Location: Remote
+
+- Developed a letter generation feature utilizing OPEN AI's GPT-3.5 API. - Developed a Text Recognition from Image Feature Using Flutter ML Kit - Complete User Interface for the DigiFy App
+
+## Android Intern   at  Coolbrains Innovation Pvt. Ltd
+Duration: Jan 2023 - Feb 2023
+Location: Delhi, India
+
+- Created login and dashboard user interface for an Android app. Implemented email login functionality using Firebase. - Gained hands-on experience in Android development, UI/UX design, and API integration. - My internship is an invaluable learning experience that allowed me to grow both professionally and personally
+
+## Core Team Lead at Android Club VIT-AP
+Duration: Sep 2021 - Sep 2022
+Location: India
+
+## Student at Vellore Institute of Technology
+Duration: May 2020 - May 2024
+Location: India
+
+# EDUCATION
+
+## Vellore Institute of Technology
+Bachelor of Technology - BTech
+Duration: 2020 - 2024
+
+## Jaspal Kaur Public School
+Degree
+Duration: 2006 - 2020
+
+Subjects: Physics||Chemistry||Maths||English||C++   I Completed my 10+12 in 2020 from Jaspal Kaur Public School, Delhi with a CBSE Score of  92 % Overall 91.33 % in PCM and 95 % in C++ Computer Science
+
+# SKILLS
+
+Microsoft Azure, Azure AI Foundry, Generative AI, AI Agent Orchestration, Model Context Protocol (MCP), Amazon Bedrock, LangGraph, Automation, CrewAI, AI Agents, Systems Design, Scalability, Database Design, Distributed Systems, Microservices, LangChain, Backend Engineering, FastAPI, REST APIs, SQLAlchemy, JSON Web Token (JWT), Python Backend Development, CI/CD & Automated Deployment, Conversational AI Systems, Large Language Models (LLMs), Backend System Design, Agentic AI Systems, Multi-Agent Orchestration, Context & Memory Management, Software Development Lifecycle (SDLC), Python, agentic workflow, gradio, Agents, Vector Databases, Retrieval-Augmented Generation (RAG), Transformers, Application Programming Interfaces (API), Selenium, github action, Render, C#, .NET Framework, API Development, Postman API, Artificial Intelligence (AI), Promt, Dart, Web Services API, Flutter, Communication, English, Firebase, Git, Core Java, Android SDK, Android, Android Development, Android Studio, Flask, Python (Programming Language), HTML, Object-Oriented Programming (OOP), Data Structures, Machine Learning, MySQL, PHP, Arduino, AJAX, PhpMyAdmin, Cascading Style Sheets (CSS), JavaScript, Java, Team Leadership, Teamwork, C++, Engineering, Computer Science, C (Programming Language), Problem Solving, Marketing, Leadership, Microsoft Office, Microsoft Excel, Microsoft Word, Microsoft PowerPoint, Programming
+
+# CERTIFICATIONS (Most Recent First)
+
+- Microsoft Certified: Azure AI Fundamentals (Microsoft) - Sep 2025
+- AI for Accessibility (Udacity) - Sep 2025
+- Foundational C# with Microsoft (freeCodeCamp) - Sep 2024
+- Udemy - .NET Core with MS SQL (Beginner to Expert) (Udemy) - Oct 2024
+- Microsoft Certified: Azure AI Apps and Agents Developer Associate (Microsoft) - Nov 2026
+- The Complete Flutter Development bootcamp with Dart (Udemy) - Nov 2023
+- Learn Android Application Development (Free Course) (Udemy) - Nov 2022
+- Complete FastAPI Course: Build REST APIs with Python & FastAPI (Udemy) - Mar 2026
+- BE10x Ai Tools Workshop (Be10x) - Mar 2024
+- Data Science and Advanced Analytics - Value Added Course (VIT-AP) - Jul 2022
+- AI Engineer Agentic Track: The Complete Agent & MCP Course (Udemy) - Feb 2026
+- Alpha 2.0 - Data Structure and Algorithms (Apni Kaksha) - Feb 2023
+- International Award For Young People (The Duke of Edinburgh's International Award Foundation) - Dec 2017
+- Building Agentic AI with Amazon Bedrock AgentCore (Amazon Web Services (AWS)) - Aug 2026
+- ISA-British Council - ICT SKILLS (Jaspal Kaur Public School) - Aug 2018
+- Mastering System Design: From Basics to Cracking Interviews (Udemy) - Apr 2026
+
+# PROJECTS (Most Recent First)
+
+## RAG Enhanced Medical Diagnosis System
+Duration: Oct 2025 - Oct 2025
+
+Developed a production-ready RAG-based medical diagnosis system that combines vector search with large language models to provide intelligent symptom analysis and clinical decision support. The system processes 5,000+ medical documents using FAISS vector database and generates comprehensive medical assessments with automated urgency classification and emergency detection. Built with hardware optimization for CPU/GPU/TPU environments, achieving sub-second retrieval times and complete diagnosis generation in under 5 seconds on Google Colab. Features intelligent symptom analysis, professional medical reporting, and comprehensive safety protocols including emergency keyword detection and medical disclaimers.  Key achievements: Retrieval precision, memory-efficient architecture supporting free-tier deployment, automated urgency assessment with emergency detection, and structured clinical report generation. The system demonstrates advanced AI/ML engineering skills while addressing real-world healthcare challenges through accessible medical AI tools.
+
+## Night_Canteen_App
+Duration: Oct 2022 - Nov 2022
+
+This project was made by me and my team for the Hostel's Night Canteen Management at my college. The project is an Android application with two interfaces: a student interface and a staff interface.  Student Interface: The University will provide the student with a Wi-Fi password and registration number for access. The student can add items to the basket after providing the right password, but in order to successfully place an order, the student must make the final payment. Any online payment app that supports UPI can be used to make a payment; upon successful payment, an order will be placed and the items will be removed from the database.  Staff Interface: After entering their employee ID and password to access the app, staff members will be able to update the menu items, prices, and quantities available. The database will be immediately updated with these changes.  In Google Sheets, each menu item's price and quantity are recorded, and the Staff Interface allows for updates.  Any UPI app that has been downloaded and installed on a mobile device can be used to make a payment. After submitting , a pop-up window appears asking you to choose the UPI account you want to make the payment from.
+URL: https://github.com/mayank29malhotra/Night_Canteen
+
+## My Career Agent
+Duration: Nov 2025 - Nov 2025
+
+An AI-powered chatbot built with Gradio and Gemini that represents my professional profile. The agent answers questions about my background, skills, and experience using my LinkedIn profile and a personalized summary. It features tool integration for recording user interests and questions, and is deployed on HuggingFace Spaces.   Try the agent: https://huggingface.co/spaces/yomayank/carrer_agent Ask About me and try to contact me on bot and I will get the information
+
+## Intelligent Course Creator
+Duration: Nov 2025 - Nov 2025
+
+Intelligent Course Creator — AI agent workflow that generates complete courses from a prompt using four specialized agents (Curriculum Designer, Instruction Designer, Practice Designer, QA Agent). Orchestrated via an async coordinator in Python; Gemini 2.5 Flash (OpenAI SDK) powers content generation. Gradio UI with progress tracking, queue/concurrency limits for multi-user requests, and one-click DOCX export for publishing. Containerized with Docker and deployed on Render (auto port binding, env-driven tuning).   Try it out:  https://intelligent-course-creator.onrender.com/ Github: https://github.com/mayank29malhotra/Intelligent-Course-Creator
+
+## Career Agent (V2) – AI Alter Ego
+Duration: Nov 2025 - Jan 2026
+
+An AI-powered digital alter ego that represents me in professional conversations. The agent speaks in first person, embodying my personality and answering questions about my background, skills, and experience as an AI enthusiast and backend engineer.  Profile data is sourced from LinkedIn's official data export (ZIP with CSVs) and stored privately on HuggingFace – not in the GitHub repo. Updates are manual: I download my LinkedIn export weekly, extract it locally, and upload to HuggingFace. No automation, no scraping.  Key Capabilities  - First-person AI conversations about my professional experience - Privacy-first: LinkedIn data stored in private HuggingFace dataset, never committed to Git - Manual weekly data refresh via LinkedIn's official export - 24/7 availability on HuggingFace Spaces - Real-time push notifications when recruiters share contact info  Tech Stack  Python, Gradio, GROQ (llama-3.3-70b-versatile) HuggingFace Datasets & Spaces Live Demo: https://huggingface.co/spaces/yomayank/carrer_agent
+
+## Lost_in_Space
+Duration: Nov 2021 - Dec 2021
+
+My First Mini Group project in JavaScript using the p5 online editor  Group contains -  Mayank Malhotra Rukhsar Rahman Swetha Sree J.A R.Soundarya
+URL: https://github.com/mayank29malhotra/Lost_in_Space
+
+## Amul Protein Product Tracker Bot
+Duration: May 2025 - Jun 2025
+
+Python, Telegram Bot API, Selenium, GitHub Actions, Render, Flask  - Developed a Telegram bot that tracks Amul protein product availability and notifies users of stock changes in real time. - Automated product data sync using dynamic API headers/cookies, refreshed via Selenium and GitHub Actions. - Enabled user subscriptions, in-stock/out-of-stock alerts, and secure cloud deployment with 24/7 uptime. - Utilized environment variables for secure configuration and implemented a minimal Flask server for persistent cloud hosting.
+
+## Snake_Game_Python_MiniProject
+Duration: Jun 2022 - Jun 2022
+
+This a Python Mini Project for the simple Snake Game made by me using the turtle grpahics for PyThon language. This game is inspired by Original SNAKE GAME.
+URL: https://github.com/mayank29malhotra/Snake_Game_Python
+
+## Ping_pong_python_Mini_Project
+Duration: Jun 2022 - Jun 2022
+
+Created a PING_PONG game as a Mini project using the python Turtle Module
+URL: https://github.com/mayank29malhotra/Ping_pong_python
+
+## Monday_Motivation_Python_Email_Bot
+Duration: Jun 2022 - Jun 2022
+
+Created Automatic Python email bot using SMTP library that sends random motivation Quotes automatically to the person using from txt file on EMAIL. I hosted this code on the cloud and scheduled to run daily and check if its Monday using Python Anywhere Platform
+URL: https://github.com/mayank29malhotra/Monday_Motivation_Python_Email_Bot
+
+## Rainy_Day_SMS_BOT
+Duration: Jun 2022 - Jul 2022
+
+A Rainy Day SMS Bot using Python that sends the SMS on the rainy Day in the Morning. Uses OPENWEATHERMAP API and Twilio SMS API for sending the SMS automatically hosted on Python Anywhere.
+URL: https://github.com/mayank29malhotra/Rainy_Day_SMS_BOT
+
+## Personal Website
+Duration: Jul 2022 - Jul 2022
+
+Created a Response personal website containing my resume using HTML and CSS
+URL: https://mayank29malhotra.github.io/My_Resume/
+
+## PythEra Bootstrap Website
+Duration: Jul 2022 - Jul 2022
+
+Created a Responsive Website on PythEra (imaginary online Python teaching platform) using Bootstrap and hosted it on Github
+URL: https://mayank29malhotra.github.io/PythEra_Bootstrap/
+
+## BootStrap_Flask_Blog_Website
+Duration: Jul 2022 - Jul 2022
+
+I used Flask Framework,Bootstrap and a template from Start Bootstrap to create a fully functional, responsive blog website with blogs that can be updated using the N Point API. All the information will be delivered to my email address along with a contact from when the message was filed. By including the data in the API, blogs can be updated.  The website's backend was written in the Python programming language using the Flask Framework.
+URL: https://github.com/mayank29malhotra/BootStrap_Blog_Website
+
+## Orion – AI Backend System with Multi-Agent Orchestration
+Duration: Jan 2026 - Mar 2026
+
+Designed and built a production-grade AI backend system supporting multi-agent orchestration and real-world task execution using 60+ integrated tools across domains like email, calendar, browser automation, developer workflows, and data processing Implemented an LLM-based routing architecture to dynamically select relevant tools per request, reducing token usage and improving execution accuracy Built per-user state isolation using thread-level context management to ensure correctness and prevent cross-user data leakage in concurrent environments Engineered reliability mechanisms including circuit breaker pattern, per-user rate limiting, retry workflows, and graceful shutdown handling for robust system behavior Developed observability layer with structured logging, correlation IDs, latency tracking (p50/p90/p99), and system health/metrics endpoints Exposed API-first architecture using FastAPI, enabling multi-channel interaction (Telegram, API clients, automation workflows) Integrated external systems including SMTP/IMAP (email), Google Calendar APIs, Playwright browser automation, GitHub APIs, and document processing pipelines Optimized architecture through deliberate tradeoffs (SQLite over distributed DB, async processing over queues) to balance scalability and simplicity
+
+## Black_jack_Python
+Duration: Jan 2022 - Jan 2022
+
+This a Python code for the simple HangMan Game made by me without GUI. This game is inspired by Original HANG-MAN GAME. The Word List used was taken from the internet also the different stages (ascii art) shown in the game of the life was also taken from google  This Game is made as a practice so that i could test my basic python skills as i am learning this language.  For Demo  First create a account on https://replit.com/ and then copy paste the link given below
+URL: https://github.com/mayank29malhotra/blackjack
+
+## InterVSim - Interview Simulator Android Based Mobile App
+Duration: Feb 2023 - May 2023
+
+InterVSim is an Android-based mobile application that simulates a job interview. The app uses the Open AI gpt tubro 3.5 model to generate 10 questions based on the user's input about the Person, Job, and Company. After answering all the questions, the model evaluates the answers and provides feedback for each answer.
+
+## Hang_Man_Python
+Duration: Feb 2022 - Feb 2022
+
+Created a Simple HangMan Game using python and online compilers to test my python skills while learning this new language as a new skill
+URL: https://github.com/mayank29malhotra/HangMan
+
+## Agentic AI Software Engineering Workflow
+Duration: Dec 2025 - Dec 2025
+
+Designed and implemented an experimental multi-agent AI workflow to explore how agentic systems can follow a real-world software development lifecycle (SDLC).  - Built a 7-agent pipeline (requirements → design → code → review → test → docs) using CrewAI  - Implemented quality gates with code review before testing (SDLC-aligned flow)  - Used a cost-optimized multi-provider LLM strategy (Groq + Google Gemini) on free tiers  - Generates production-style Python code, pytest tests, documentation, and demo UI with Gradio
+
+## PING_PONG
+Duration: Dec 2021 - Jan 2022
+
+Created a Ping Pong game using JavaFx
+URL: https://github.com/mayank29malhotra/Ping_Pong
+
+## Wine_Quality_Prediction_MiniProject
+Duration: Apr 2022 - May 2022
+
+This is a Mini Project that I created using Python Language on Google colab using the online available dataset and predict the Red wine quality.  https://colab.research.google.com/drive/1mVaG7hir7LSwFpm_d18wdFOq7PryTDSz?usp=sharing  Dataset used:  https://archive.ics.uci.edu/ml/datasets/wine+quality
+URL: https://colab.research.google.com/drive/1mVaG7hir7LSwFpm_d18wdFOq7PryTDSz?usp=sharing
