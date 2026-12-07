@@ -1,8 +1,9 @@
 name: LinkedIn update
 
-# Send your LinkedIn PDF or data-export ZIP to the Telegram bot; this picks it up,
-# writes a sanitized me/linkedin.txt, commits it and redeploys the Space.
-# See scripts/telegram_linkedin_update.py.
+# Processes what you send the Telegram bot:
+# - a LinkedIn PDF or data-export ZIP -> sanitized me/linkedin.txt
+# - a reply to a ❓/👎 alert, or "/faq question | answer" -> me/faq.md
+# then commits and redeploys the Space. See scripts/telegram_linkedin_update.py.
 
 on:
   schedule:

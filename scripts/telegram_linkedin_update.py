@@ -1,8 +1,10 @@
-"""Update me/linkedin.txt from a LinkedIn PDF/ZIP sent to the Telegram bot.
+"""Handle what I send the Telegram bot: LinkedIn PDF/ZIP updates and FAQ answers.
 
 Run by .github/workflows/linkedin_update.yml:
-    python scripts/telegram_linkedin_update.py poll    # process files sent to the bot
+    python scripts/telegram_linkedin_update.py poll    # process files and answers sent to the bot
     python scripts/telegram_linkedin_update.py remind  # monthly "time to refresh" message
+
+FAQ: replying to a ❓/👎 alert (or sending "/faq question | answer") adds the answer to me/faq.md.
 
 Only messages from TELEGRAM_CHAT_ID are trusted; anyone else who finds the bot is ignored.
 Actions logs are public, so never print the extracted profile text.
@@ -17,6 +19,7 @@ me/linkedin_export.enc, encrypted with ALERT_KEY because the repo is public.
 import difflib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +38,8 @@ from extract_linkedin_zip import EXPORT_FILES, IncompleteExportError, build_text
 ROOT = SCRIPTS_DIR.parent
 LINKEDIN_TXT = ROOT / "me" / "linkedin.txt"
 PARTS_FILE = ROOT / "me" / "linkedin_export.enc"
+FAQ_FILE = ROOT / "me" / "faq.md"
+QUESTION_LINE = re.compile(r"^Question: (.+)$", re.MULTILINE)
 PART_MAX_AGE_DAYS = 7
 ALERT_KEY = os.getenv("ALERT_KEY", "").strip()
 API_BASE = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org")
@@ -44,7 +49,9 @@ MAX_FILE_BYTES = 20 * 1024 * 1024  # Telegram bot download limit
 MIN_CHARS = 300
 HOW_TO = (
     "Send me your LinkedIn profile PDF (linkedin.com on desktop → your profile → More → Save to PDF) "
-    "or your LinkedIn data-export ZIP, and I'll update your AI twin."
+    "or your LinkedIn data-export ZIP, and I'll update your AI twin.\n\n"
+    "To teach it an answer, reply to a ❓ or 👎 alert with the answer, or send:\n"
+    "/faq Your question? | Your answer"
 )
 
 
@@ -141,14 +148,59 @@ def poll() -> int:
 
     mine = [u["message"] for u in updates if str(u.get("message", {}).get("chat", {}).get("id")) == CHAT_ID]
     docs = [m["document"] for m in mine if m.get("document")]
-    print(f"{len(updates)} update(s): {len(mine)} from owner, {len(docs)} file(s), {len(updates) - len(mine)} ignored")
-    if not docs:
+    faqs = [faq for faq in map(faq_from_message, mine) if faq is not None]
+    print(f"{len(updates)} update(s): {len(mine)} from owner, {len(docs)} file(s), {len(faqs)} FAQ answer(s), "
+          f"{len(updates) - len(mine)} ignored")
+    if not docs and not faqs:
         if mine:
             send(HOW_TO)
         return 0
 
-    # Every file, in the order sent: installments often arrive together and must all be combined.
-    return max(handle_document(doc) for doc in docs)
+    # Every item, in the order sent: installments often arrive together and must all be combined.
+    return max([handle_faq(*faq) for faq in faqs] + [handle_document(doc) for doc in docs])
+
+
+# --------------------------------------------------------------------- FAQ
+
+def faq_from_message(message: dict):
+    """(question, answer) if the message answers a question, else None.
+
+    Either a reply to a ❓/👎 alert (which contains a "Question: ..." line) or "/faq question | answer".
+    Returns ("", "") for a malformed /faq command."""
+    text = (message.get("text") or "").strip()
+    if not text:
+        return None
+    if text.lower().startswith("/faq"):
+        question, sep, answer = text[4:].partition("|")
+        return (question.strip(), answer.strip()) if sep and question.strip() and answer.strip() else ("", "")
+    replied_to = (message.get("reply_to_message") or {}).get("text") or ""
+    match = QUESTION_LINE.search(replied_to)
+    return (match.group(1).strip(), text) if match else None
+
+
+def add_faq(question: str, answer: str) -> bool:
+    """Add or replace '## question' in faq.md. Returns True if an existing entry was replaced."""
+    current = FAQ_FILE.read_text(encoding="utf-8") if FAQ_FILE.exists() else ""
+    entry = f"## {question}\n{answer}\n\n"
+    existing = re.compile(rf"^## {re.escape(question)}[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+    if existing.search(current):
+        updated, replaced = existing.sub(lambda _: entry, current, count=1), True
+    else:
+        updated, replaced = current.rstrip() + "\n\n" + entry, False
+    FAQ_FILE.write_text(updated.rstrip() + "\n", encoding="utf-8")
+    return replaced
+
+
+def handle_faq(question: str, answer: str) -> int:
+    if not (question and answer):
+        send("⚠️ Use this format: /faq Your question? | Your answer")
+        return 0
+    replaced = add_faq(question, answer)
+    commit(f"{'Update' if replaced else 'Add'} FAQ from Telegram", FAQ_FILE)
+    set_output("changed", "true")
+    send(f"✅ {'Updated' if replaced else 'Added'} in your FAQ (public):\n\nQ: {question}\nA: {answer}\n\n"
+         "Your AI twin will know this in a few minutes.")
+    return 0
 
 
 def handle_document(doc: dict) -> int:

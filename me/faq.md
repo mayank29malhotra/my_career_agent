@@ -1,6 +1,6 @@
 <!--
 FAQ: answers to questions visitors actually ask.
-Tip: when you get an "Unanswered question" Telegram alert, add the answer here.
+Tip: reply to a ❓ or 👎 Telegram alert with the answer and it's added here automatically.
 Lines containing "TODO" and these comments are ignored by the agent. Everything here is public.
 Format:
 ## Question

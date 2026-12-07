@@ -128,3 +128,52 @@ def test_knowledge_skips_unfilled_templates(app_module):
     assert "TODO" not in app_module.KNOWLEDGE and "<!--" not in app_module.KNOWLEDGE
     assert "### LinkedIn profile" in app_module.KNOWLEDGE
     assert "@gmail" not in app_module.KNOWLEDGE
+
+
+def test_system_prompt_is_identical_across_requests(app_module, fake):
+    last(app_module.chat("Tell me about your projects", [], visitor()))
+    last(app_module.chat("What's your notice period?", [], visitor("5.6.7.8")))
+    first, second = fake.llm_requests[-2]["messages"], fake.llm_requests[-1]["messages"]
+    assert first[0] == second[0]  # cacheable prefix
+    assert "Today's date" not in first[0]["content"]
+    assert first[-2]["role"] == "system" and "Today's date" in first[-2]["content"]
+
+
+LINKEDIN = """# PROFILE
+Name: Mayank
+# PROJECTS (Most Recent First)
+
+## Orion – AI Backend System with Multi-Agent Orchestration
+Duration: Jan 2026 - Present
+
+Built a FastAPI backend where several LLM agents plan and execute tasks. Uses Redis queues.
+
+## Snake_Game_Python_MiniProject
+Duration: 2021
+
+A classic snake game written with Python turtle graphics.
+
+## Night_Canteen_App
+Duration: 2022
+
+Flutter app for ordering food with payments and staff access.
+# CERTIFICATIONS
+- AI for Accessibility
+"""
+
+
+def test_projects_become_an_index_with_details_on_demand():
+    from utils.projects import relevant_projects, split_projects
+
+    text, projects = split_projects(LINKEDIN)
+    assert [p.title for p in projects] == ["Orion – AI Backend System with Multi-Agent Orchestration",
+                                           "Snake_Game_Python_MiniProject", "Night_Canteen_App"]
+    assert "- Snake_Game_Python_MiniProject (2021): A classic snake game" in text
+    assert "Redis queues" not in text and "# CERTIFICATIONS" in text and "# PROFILE" in text
+
+    titles = lambda query: [p.title.split()[0] for p in relevant_projects(projects, query)]
+    assert titles("How did the agents in Orion work?") == ["Orion"]
+    assert titles("Have you used Flutter payments?") == ["Night_Canteen_App"]
+    assert titles("Tell me about a project you're proud of") == ["Orion", "Snake_Game_Python_MiniProject",
+                                                                 "Night_Canteen_App"]
+    assert titles("What's your notice period?") == []

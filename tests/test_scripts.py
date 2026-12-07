@@ -88,6 +88,31 @@ def _doc_update(update_id, chat_id, file_name, file_id):
             "message": {"chat": {"id": chat_id}, "document": {"file_name": file_name, "file_id": file_id, "file_size": 100}}}
 
 
+def test_faq_answers_from_telegram(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+    alert = "❓ Unanswered question\n\nQuestion: What's your notice period?\nEmail: priya@google.com"
+    msg = lambda uid, text, reply=None: {"update_id": uid, "message": {
+        "chat": {"id": 42}, "text": text, **({"reply_to_message": {"text": reply}} if reply else {})}}
+
+    fake.telegram_updates = [msg(1, "60 days, negotiable.", alert),
+                             msg(2, "/faq Are you open to relocating? | Yes, anywhere in India."),
+                             msg(3, "/faq missing separator")]
+    assert _poll(work, tmp_path).returncode == 0
+    faq = _pushed(git, remote, tmp_path, "me/faq.md")
+    assert "## What's your notice period?\n60 days, negotiable." in faq
+    assert "## Are you open to relocating?\nYes, anywhere in India." in faq
+    assert "priya@google.com" not in faq  # only the question is taken from the alert
+    replies = [m["text"] for m in fake.telegram_sent]
+    assert replies[0].startswith("✅ Added") and replies[2].startswith("⚠️ Use this format")
+    assert (tmp_path / "out.txt").read_text().startswith("changed=true")
+
+    fake.telegram_updates = [msg(4, "90 days now.", alert)]
+    _poll(work, tmp_path)
+    faq = _pushed(git, remote, tmp_path, "me/faq.md")
+    assert "90 days now." in faq and "60 days" not in faq and faq.count("notice period") == 1
+    assert fake.telegram_sent[-1]["text"].startswith("✅ Updated")
+
+
 def test_linkedin_update_from_telegram(fake, tmp_path):
     remote, work, git = _sandbox_repo(tmp_path)
     fake.telegram_files["zipfile"] = _linkedin_zip()

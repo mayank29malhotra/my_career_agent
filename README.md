@@ -38,7 +38,11 @@ Everything the agent knows comes from these files. They're committed and deploye
 | `voice.md` | Writing samples, so it matches my tone (style only, not facts) |
 | `linkedin.txt` | Sanitized LinkedIn export (generated, see below) |
 
-In the `.md` files, HTML comments and any line containing `TODO` are ignored, so half-filled templates are safe to deploy. When an "Unanswered question" or "👎 Answer disliked" alert arrives, add the missing facts to `faq.md` or `projects.md`.
+In the `.md` files, HTML comments and any line containing `TODO` are ignored, so half-filled templates are safe to deploy.
+
+**Teach it from Telegram:** when a "❓ Unanswered question" or "👎 Answer disliked" alert arrives, **reply to that alert** with the answer. Within about 15 minutes it's added to `faq.md` (replacing any earlier answer to the same question) and the Space redeploys. You can also send `/faq Your question? | Your answer`. Remember that `faq.md` is public.
+
+**Projects:** to stay within Groq's free-plan limits (8K tokens/minute, 200K/day), the prompt carries only a one-line index of the LinkedIn projects. Full details of up to 3 relevant projects are added per message (`utils/projects.py`). The rest of the prompt is identical on every request, so Groq can cache it, and cached tokens don't count towards the limits.
 
 ### Updating LinkedIn data
 
@@ -103,7 +107,7 @@ GitHub repo secrets (Settings → Secrets and variables → Actions): `TELEGRAM_
 | What | Where | When | Tells you |
 |------|-------|------|-----------|
 | Health check | `evals.yml` (smoke) | Daily, 08:30 IST | "🚨 Your AI twin isn't answering" |
-| Eval suite | `evals.yml` (full) | Every deploy + Monday 09:30 IST | Which checks failed (facts, made-up claims, prompt injection, off-topic, commitments, first person, JD match) |
+| Eval suite | `evals.yml` (full) | Pushes that change the bot (`app.py`, `utils/`, `me/`) + Monday 09:30 IST | Which checks failed (facts, made-up claims, prompt injection, off-topic, commitments, first person, JD match) |
 | Unit tests | `tests.yml` | Every push / PR | GitHub shows a failed check |
 | Fallback / outage | Space | When it happens (throttled) | "⚠️ Fallback model in use" / "🚨 Your AI twin is failing" |
 | Token expiry | Space | Daily check | "⚠️ Alert token expiring", 14 days ahead |
@@ -114,6 +118,11 @@ GitHub repo secrets (Settings → Secrets and variables → Actions): `TELEGRAM_
 - Rate limits: 30 messages per 10 minutes and 200 per day per visitor, 400 per hour overall, 6,000 characters per message.
 
 ## 🐛 Troubleshooting
+
+### "Fallback model in use" / rate limit reached
+- On Groq's free plan every model has its own 8K tokens/minute and 200K tokens/day. The fallback model has a separate quota, so visitors keep getting answers. Daily limits reset at 05:30 IST (midnight UTC).
+- Each full eval run uses a noticeable share of the daily quota; avoid triggering it repeatedly.
+- If you regularly hit the limit, Groq's pay-as-you-go Developer plan raises it a lot. `gpt-oss-120b` costs $0.15/$0.60 per million input/output tokens, roughly $0.001 per chat message.
 
 ### Every message returns "technical hiccup"
 - You should also have a "🚨" Telegram alert. Check the Space logs: the most common cause is that Groq retired both models. Set `GROQ_MODEL` (and `GROQ_FALLBACK_MODEL`) to current ones from https://console.groq.com/docs/models.

@@ -6,6 +6,8 @@ name: Evals
 on:
   push:
     branches: [main]
+    # Each full run sends ~9 chats; only spend the Groq free-plan quota when the bot changes.
+    paths: [app.py, 'utils/**', 'me/**', requirements.txt, scripts/evals.py]
   schedule:
     - cron: '0 3 * * *'  # daily smoke test, 08:30 IST
     - cron: '0 4 * * 1'  # weekly full suite, Monday 09:30 IST
