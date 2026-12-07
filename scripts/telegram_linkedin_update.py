@@ -6,6 +6,12 @@ Run by .github/workflows/linkedin_update.yml:
 
 Only messages from TELEGRAM_CHAT_ID are trusted; anyone else who finds the bot is ignored.
 Actions logs are public, so never print the extracted profile text.
+
+LinkedIn can deliver an export in installments, and which files land in which part varies.
+So each ZIP is recognised by the profile files it contains (see EXPORT_FILES), merged with
+parts received in the last PART_MAX_AGE_DAYS, and linkedin.txt is only rewritten once the
+combined parts include work history. Raw parts are kept between runs in
+me/linkedin_export.enc, encrypted with ALERT_KEY because the repo is public.
 """
 
 import difflib
@@ -18,14 +24,19 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+from cryptography.fernet import Fernet, InvalidToken
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from extract_linkedin_pdf import extract_linkedin_text  # noqa: E402
-from extract_linkedin_zip import IncompleteExportError, extract_linkedin_zip  # noqa: E402
+from extract_linkedin_zip import EXPORT_FILES, IncompleteExportError, build_text, read_export_files  # noqa: E402
 
 ROOT = SCRIPTS_DIR.parent
 LINKEDIN_TXT = ROOT / "me" / "linkedin.txt"
+PARTS_FILE = ROOT / "me" / "linkedin_export.enc"
+PART_MAX_AGE_DAYS = 7
+ALERT_KEY = os.getenv("ALERT_KEY", "").strip()
 API_BASE = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = str(os.environ["TELEGRAM_CHAT_ID"]).strip()
@@ -61,12 +72,63 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def extract(path: Path) -> None:
-    if path.suffix.lower() == ".pdf":
-        extract_linkedin_text(path)
-    else:
-        os.chdir(ROOT)  # the ZIP extractor writes to the relative path me/linkedin.txt
-        extract_linkedin_zip(path)
+def commit(message: str, *paths: Path) -> bool:
+    git("add", *[str(p) for p in paths if p.exists()])
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode == 0:
+        return False
+    git("commit", "-m", message)
+    git("push")
+    return True
+
+
+# ------------------------------------------------------------ export parts
+
+def load_parts(today: date) -> dict:
+    """Recent export parts: {csv name: {"content", "received", "source"}}."""
+    if not (ALERT_KEY and PARTS_FILE.exists()):
+        return {}
+    try:
+        parts = json.loads(Fernet(ALERT_KEY).decrypt(PARTS_FILE.read_bytes()))
+    except (InvalidToken, ValueError):
+        print("::warning::Could not decrypt stored export parts; starting fresh")
+        return {}
+    return {name: part for name, part in parts.items()
+            if (today - date.fromisoformat(part["received"])).days <= PART_MAX_AGE_DAYS}
+
+
+def save_parts(parts: dict) -> None:
+    if ALERT_KEY:
+        PARTS_FILE.write_bytes(Fernet(ALERT_KEY).encrypt(json.dumps(parts).encode()))
+
+
+def describe(parts: dict) -> str:
+    """e.g. 'profile, skills (from part1.zip); work history, education (from part2.zip)'."""
+    by_source: dict = {}
+    for name in EXPORT_FILES:
+        if name in parts:
+            by_source.setdefault(parts[name]["source"], []).append(EXPORT_FILES[name])
+    return "; ".join(f"{', '.join(labels)} (from {source})" for source, labels in by_source.items())
+
+
+class NoProfileFilesError(Exception):
+    """The ZIP has none of EXPORT_FILES (e.g. only messages and connections)."""
+
+
+def update_from_zip(path: Path, file_name: str) -> dict:
+    """Merge this ZIP with recent parts and rebuild linkedin.txt. Raises IncompleteExportError
+    (after storing the part) if work history hasn't arrived yet."""
+    found = read_export_files(path)
+    print(f"{file_name}: {', '.join(EXPORT_FILES[n] for n in found) or 'no profile files'}")
+    if not found:
+        raise NoProfileFilesError()
+    today = date.today()
+    parts = load_parts(today)
+    parts.update({name: {"content": content, "received": today.isoformat(), "source": file_name}
+                  for name, content in found.items()})
+    save_parts(parts)
+    os.chdir(ROOT)  # the ZIP extractor writes to the relative path me/linkedin.txt
+    build_text({name: part["content"] for name, part in parts.items()})
+    return parts
 
 
 def poll() -> int:
@@ -96,17 +158,30 @@ def poll() -> int:
 
     before = LINKEDIN_TXT.read_text(encoding="utf-8") if LINKEDIN_TXT.exists() else ""
     file_path = api("getFile", file_id=doc["file_id"])["file_path"]
+    parts: dict = {}
     with tempfile.TemporaryDirectory() as tmp:
         local = Path(tmp) / file_name
         urllib.request.urlretrieve(f"{API_BASE}/file/bot{TOKEN}/{file_path}", local)
         try:
-            extract(local)
+            if file_name.lower().endswith(".pdf"):
+                extract_linkedin_text(local)
+            else:
+                parts = update_from_zip(local, file_name)
         except IncompleteExportError:
             LINKEDIN_TXT.write_text(before, encoding="utf-8")
-            send(f"⏳ {file_name} looks like the first, partial part of your LinkedIn export: it has no work "
-                 "history, education or skills, so I've kept your current data.\n\n"
-                 "LinkedIn emails the complete archive within about 24 hours. It includes everything from this "
-                 "part too, so just send me that one.")
+            if not ALERT_KEY:
+                send(f"⏳ {file_name} has no work history, and I can't keep parts without the ALERT_KEY "
+                     "secret, so nothing changed. Send the part of your export that includes work history.")
+                return 0
+            commit(f"Store LinkedIn export part ({file_name})", PARTS_FILE)
+            send(f"📦 Got part of your LinkedIn export. So far I have: {describe(load_parts(date.today()))}.\n\n"
+                 "Your work history isn't in it yet, so I've kept your current data. Send me the other part "
+                 f"when LinkedIn emails it and I'll combine them (parts are kept for {PART_MAX_AGE_DAYS} days).")
+            return 0
+        except NoProfileFilesError:
+            LINKEDIN_TXT.write_text(before, encoding="utf-8")
+            send(f"⚠️ {file_name} doesn't contain any profile files (profile, work history, education, skills…). "
+                 "It's probably the messages/connections part of the export. Nothing changed.")
             return 0
         except (Exception, SystemExit) as exc:
             LINKEDIN_TXT.write_text(before, encoding="utf-8")
@@ -120,19 +195,20 @@ def poll() -> int:
         send(f"⚠️ I could only find {len(after.strip())} characters of profile text in {file_name}, "
              "so I didn't change anything. Is it the right file?")
         return 1
+    combined = f"\nCombined: {describe(parts)}" if len({p['source'] for p in parts.values()}) > 1 else ""
     if after == before:
-        send("✅ Got it. Your LinkedIn data hasn't changed since the last update, so there's nothing to do.")
+        commit(f"Store LinkedIn export part ({file_name})", PARTS_FILE)
+        send(f"✅ Got it. Your LinkedIn data hasn't changed since the last update, so there's nothing to do.{combined}")
         return 0
 
     diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0))
     added = sum(1 for line in diff if line.startswith("+") and not line.startswith("+++"))
     removed = sum(1 for line in diff if line.startswith("-") and not line.startswith("---"))
-    git("add", str(LINKEDIN_TXT))
-    git("commit", "-m", f"Update LinkedIn data from Telegram ({file_name})")
-    git("push")
+    commit(f"Update LinkedIn data from Telegram ({file_name})", LINKEDIN_TXT, PARTS_FILE)
     set_output("changed", "true")
-    send(f"✅ LinkedIn data updated from {file_name} (+{added} / -{removed} lines).\n"
-         "Your AI twin will reload with it in a few minutes.")
+    send(f"✅ LinkedIn data updated from {file_name} (+{added} / -{removed} lines).{combined}\n"
+         "Your AI twin will reload with it in a few minutes. If LinkedIn sends another part later, "
+         "send that too and I'll add it.")
     return 0
 
 

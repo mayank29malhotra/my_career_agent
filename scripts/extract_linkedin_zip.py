@@ -14,9 +14,12 @@ Supported data files:
 - Languages.csv - Languages you speak
 - Recommendations_Received.csv - Recommendations
 
+LinkedIn may deliver the export in installments. Pass every part (in any order); the
+profile files they contain are combined, later ZIPs winning if a file appears twice.
+
 Usage:
-    python scripts/extract_linkedin_zip.py <path_to_zip>
-    python scripts/extract_linkedin_zip.py  # Uses default location in me/ folder
+    python scripts/extract_linkedin_zip.py <zip> [<another_part.zip> ...]
+    python scripts/extract_linkedin_zip.py  # combines every ZIP in the me/ folder, oldest first
 """
 
 import os
@@ -24,7 +27,7 @@ import sys
 import zipfile
 import csv
 from pathlib import Path
-from io import StringIO
+from io import BytesIO, StringIO
 
 from linkedin_common import sanitize
 
@@ -33,22 +36,56 @@ ME_DIR = Path("me")
 OUTPUT_FILE = ME_DIR / "linkedin.txt"
 DATA_DIR = ME_DIR / "linkedin_data"
 
+# The only files used from an export. LinkedIn may split an export into installments,
+# so parts are recognised by which of these they contain, not by name or order.
+EXPORT_FILES = {
+    "Profile.csv": "profile",
+    "Positions.csv": "work history",
+    "Education.csv": "education",
+    "Skills.csv": "skills",
+    "Certifications.csv": "certifications",
+    "Projects.csv": "projects",
+    "Languages.csv": "languages",
+    "Recommendations_Received.csv": "recommendations",
+}
 
-def find_linkedin_zip():
-    """Find LinkedIn export ZIP file in me/ directory."""
-    zip_patterns = [
-        "Complete_LinkedInDataExport*.zip",
-        "*LinkedIn*.zip",
-        "*.zip"
-    ]
-    
-    for pattern in zip_patterns:
-        matches = list(ME_DIR.glob(pattern))
-        if matches:
-            # Return the most recent one
-            return max(matches, key=lambda p: p.stat().st_mtime)
-    
-    return None
+
+def find_linkedin_zips():
+    """All ZIPs in me/, oldest first, so files in newer exports win when combined."""
+    return sorted(ME_DIR.glob("*.zip"), key=lambda p: p.stat().st_mtime)
+
+
+def open_export(zip_path):
+    """Open an export ZIP, unwrapping a ZIP-inside-a-ZIP if that's how it was downloaded."""
+    zf = zipfile.ZipFile(zip_path)
+    names = zf.namelist()
+    inner = [n for n in names if n.lower().endswith(".zip")]
+    if inner and not any(n.lower().endswith(".csv") for n in names):
+        data = zf.read(inner[0])
+        zf.close()
+        return zipfile.ZipFile(BytesIO(data))
+    return zf
+
+
+def read_export_files(zip_path):
+    """The profile CSVs found in one export ZIP (a part or the complete archive), keyed by file name."""
+    found = {}
+    with open_export(zip_path) as zf:
+        for name in zf.namelist():
+            base = name.rsplit("/", 1)[-1]
+            if base in EXPORT_FILES and base not in found:
+                found[base] = zf.read(name).decode("utf-8-sig")
+    return found
+
+
+def build_text(files):
+    """Write me/linkedin.txt from profile CSVs, possibly gathered from several export parts."""
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        for name, content in files.items():
+            zf.writestr(name, content)
+    buffer.seek(0)
+    return process_zip(zipfile.ZipFile(buffer))
 
 
 def read_csv_from_zip(zip_ref, filename):
@@ -71,7 +108,7 @@ def read_csv_from_zip(zip_ref, filename):
     
     try:
         with zip_ref.open(actual_path) as f:
-            content = f.read().decode('utf-8')
+            content = f.read().decode('utf-8-sig')
             reader = csv.DictReader(StringIO(content))
             return list(reader)
     except KeyError:
@@ -326,34 +363,22 @@ def extract_recommendations(zip_ref):
     return '\n'.join(lines)
 
 
-def extract_linkedin_zip(zip_path):
-    """Extract all relevant data from LinkedIn ZIP export."""
-    
-    print(f"📦 Processing LinkedIn export: {zip_path}")
-    
-    # Ensure output directory exists
+def extract_linkedin_zip(*zip_paths):
+    """Write me/linkedin.txt from one or more export ZIPs (parts or complete archives).
+
+    Later ZIPs win when the same file appears in more than one.
+    """
     ME_DIR.mkdir(exist_ok=True)
-    
-    # Check if it's a nested zip (zip.zip)
-    if str(zip_path).endswith('.zip.zip'):
-        print("  📂 Detected nested ZIP, extracting outer layer...")
-        with zipfile.ZipFile(zip_path, 'r') as outer_zip:
-            # Find inner zip
-            inner_zips = [n for n in outer_zip.namelist() if n.endswith('.zip')]
-            if inner_zips:
-                inner_zip_name = inner_zips[0]
-                inner_zip_data = outer_zip.read(inner_zip_name)
-                
-                # Process inner zip from memory
-                from io import BytesIO
-                zip_buffer = BytesIO(inner_zip_data)
-                return process_zip(zipfile.ZipFile(zip_buffer, 'r'))
-    
-    return process_zip(zipfile.ZipFile(zip_path, 'r'))
+    files = {}
+    for zip_path in zip_paths:
+        found = read_export_files(zip_path)
+        print(f"📦 {zip_path}: {', '.join(EXPORT_FILES[n] for n in found) or 'no profile files'}")
+        files.update(found)
+    return build_text(files)
 
 
 class IncompleteExportError(Exception):
-    """LinkedIn sends exports in two parts; the first lacks work history, education and skills."""
+    """The export parts gathered so far have no work history yet (LinkedIn may send it in a later part)."""
 
 
 def process_zip(zip_ref):
@@ -379,8 +404,8 @@ def process_zip(zip_ref):
         if not positions:
             # Writing this would replace the full profile with a thinner one.
             raise IncompleteExportError(
-                "This ZIP has no work history (Positions.csv). It's probably the first, partial part of "
-                "LinkedIn's export; use the complete archive LinkedIn emails within about 24 hours."
+                "No work history (Positions.csv) found. LinkedIn may send it in another part of the "
+                "export; include that ZIP too."
             )
         sections.append(positions)
         print("      ✓ Work Experience")
@@ -431,22 +456,23 @@ def process_zip(zip_ref):
 def main():
     """Main entry point."""
     if len(sys.argv) > 1:
-        zip_path = Path(sys.argv[1])
+        zip_paths = [Path(arg) for arg in sys.argv[1:]]
     else:
-        zip_path = find_linkedin_zip()
-        if not zip_path:
+        zip_paths = find_linkedin_zips()
+        if not zip_paths:
             print("❌ No LinkedIn ZIP file found in me/ directory")
             print("   Please provide the path to your LinkedIn export:")
-            print("   python scripts/extract_linkedin_zip.py <path_to_zip>")
-            print("\n   Or place your LinkedIn export in the me/ folder")
+            print("   python scripts/extract_linkedin_zip.py <path_to_zip> [<second_part.zip> ...]")
+            print("\n   Or place your LinkedIn export (all parts) in the me/ folder")
             sys.exit(1)
-    
-    if not zip_path.exists():
-        print(f"❌ File not found: {zip_path}")
+
+    missing = [p for p in zip_paths if not p.exists()]
+    if missing:
+        print(f"❌ File not found: {missing[0]}")
         sys.exit(1)
-    
+
     try:
-        extract_linkedin_zip(zip_path)
+        extract_linkedin_zip(*zip_paths)
     except IncompleteExportError as exc:
         print(f"❌ {exc}\n   me/linkedin.txt was not changed.")
         sys.exit(1)

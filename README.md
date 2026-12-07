@@ -52,7 +52,13 @@ LinkedIn doesn't offer an API for reading your own profile outside the EU/EEA, a
 
 On the 1st of each month the same workflow sends a Telegram reminder to refresh, including how long ago the data was last updated.
 
-LinkedIn sends the data export in two emails: a partial one within minutes, then the **complete archive** within about 24 hours, which includes everything from the first. Send only the complete one. If you send the partial one, the bot tells you and keeps your current data.
+LinkedIn may send the data export in installments, and which files land in which part varies. You don't need to know which is which: **send every ZIP LinkedIn emails you, in any order.** The bot looks inside each ZIP for the profile files it uses (profile, work history, education, skills, certifications, projects, languages, recommendations) and combines them with parts you sent in the last 7 days. A file in a newer part replaces the same file from an older one.
+- A part **without work history** is stored (encrypted with `ALERT_KEY` in `me/linkedin_export.enc`, because the repo is public), and the bot replies "📦 Got part of your export… send me the other part". Your current data is kept.
+- Once work history is present, `linkedin.txt` is rebuilt from everything received, and the reply lists what came from which file.
+- A part that **adds to** data already published (e.g. the profile summary arriving after the work history) triggers another update.
+- A ZIP with only messages or connections is ignored.
+
+Locally, pass all parts at once: `python scripts/extract_linkedin_zip.py part1.zip part2.zip` (or put them all in `me/` and run it with no arguments).
 
 **Locally:** raw exports contain contact details and are gitignored. The scripts strip emails, phone numbers and stale "(1 year 4 months)" durations before writing `me/linkedin.txt`:
 

@@ -35,21 +35,30 @@ def test_alert_workflow_script_decrypts_and_sends(fake):
     assert run.returncode == 1 and "Could not decrypt" in run.stdout
 
 
-def _linkedin_zip(partial=False):
-    def csv_text(header, row):
-        return ",".join(header) + "\n" + ",".join(f'"{v}"' for v in row) + "\n"
+def _csv(header, row):
+    return ",".join(header) + "\n" + ",".join(f'"{v}"' for v in row) + "\n"
 
+
+EXPORT_CSVS = {
+    "Profile.csv": _csv(["First Name", "Last Name", "Headline", "Summary", "Geo Location"],
+                        ["Mayank", "Malhotra", "Backend + AI engineer at Shell",
+                         "I build Python automation and AI tooling. Reach me at mayank@example.com. " * 4, "Delhi"]),
+    "Skills.csv": _csv(["Name"], ["Retrieval-Augmented Generation"]),
+    "Positions.csv": _csv(["Company Name", "Title", "Description", "Location", "Started On", "Finished On"],
+                          ["Shell", "Software Engineer", "Automated monthly reports with Python. " * 8, "Bengaluru",
+                           "Aug 2024", ""]),
+    "Education.csv": _csv(["School Name", "Degree Name", "Start Date", "End Date"],
+                          ["Vellore Institute of Technology", "BTech", "2020", "2024"]),
+}
+
+
+def _linkedin_zip(*files, nested_folder="Complete_LinkedInDataExport_12-07-2026"):
+    """An export ZIP containing the given CSVs (default: all), plus unrelated files like a real export."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as zf:
-        zf.writestr("Profile.csv", csv_text(
-            ["First Name", "Last Name", "Headline", "Summary", "Geo Location"],
-            ["Mayank", "Malhotra", "Backend + AI engineer at Shell",
-             "I build Python automation and AI tooling. Reach me at mayank@example.com. " * 4, "Delhi"]))
-        zf.writestr("Connections.csv", csv_text(["First Name", "Last Name"], ["A", "B"]))
-        if not partial:
-            zf.writestr("Positions.csv", csv_text(
-                ["Company Name", "Title", "Description", "Location", "Started On", "Finished On"],
-                ["Shell", "Software Engineer", "Automated monthly reports with Python.", "Bengaluru", "Aug 2024", ""]))
+        for name in files or EXPORT_CSVS:
+            zf.writestr(f"{nested_folder}/{name}", "\ufeff" + EXPORT_CSVS[name])
+        zf.writestr(f"{nested_folder}/Connections.csv", _csv(["First Name", "Last Name"], ["A", "B"]))
     return buffer.getvalue()
 
 
@@ -95,17 +104,67 @@ def test_linkedin_update_from_telegram(fake, tmp_path):
     assert "Backend + AI engineer at Shell" in pushed and "@example.com" not in pushed
 
 
-def test_partial_linkedin_export_keeps_current_data(fake, tmp_path):
-    remote, work, git = _sandbox_repo(tmp_path)
-    fake.telegram_files.update(part1=_linkedin_zip(partial=True), full=_linkedin_zip())
-
-    fake.telegram_updates = [_doc_update(1, 42, "Basic_LinkedInDataExport.zip", "part1")]
+def _send_part(fake, work, tmp_path, update_id, file_name, *files):
+    fake.telegram_files[file_name] = _linkedin_zip(*files)
+    fake.telegram_updates = [_doc_update(update_id, 42, file_name, file_name)]
     run = _poll(work, tmp_path)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "first, partial part" in fake.telegram_sent[-1]["text"]
-    assert (work / "me/linkedin.txt").read_text(encoding="utf-8") == "old data\n"
-    assert git("--git-dir", str(remote), "log", "-1", "--format=%s", cwd=tmp_path).stdout.strip() == "init"
+    assert "Automated monthly reports" not in run.stdout  # profile text never reaches public logs
+    return fake.telegram_sent[-1]["text"]
 
-    fake.telegram_updates = [_doc_update(2, 42, "Complete_LinkedInDataExport.zip", "full")]
-    _poll(work, tmp_path)
-    assert fake.telegram_sent[-1]["text"].startswith("✅ LinkedIn data updated")
+
+def _pushed(git, remote, tmp_path, path="me/linkedin.txt"):
+    return git("--git-dir", str(remote), "show", f"main:{path}", cwd=tmp_path).stdout
+
+
+def test_installments_without_work_history_first_are_combined(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+
+    reply = _send_part(fake, work, tmp_path, 1, "part1.zip", "Profile.csv", "Skills.csv")
+    assert reply.startswith("📦 Got part of your LinkedIn export") and "profile, skills (from part1.zip)" in reply
+    assert _pushed(git, remote, tmp_path) == "old data\n"
+    stored = _pushed(git, remote, tmp_path, "me/linkedin_export.enc")
+    assert stored and "Backend" not in stored  # kept between runs, encrypted
+
+    reply = _send_part(fake, work, tmp_path, 2, "part2.zip", "Positions.csv", "Education.csv")
+    assert reply.startswith("✅ LinkedIn data updated from part2.zip") and "Combined:" in reply
+    text = _pushed(git, remote, tmp_path)
+    assert all(s in text for s in ("Backend + AI engineer", "Retrieval-Augmented", "Shell", "Vellore"))
+
+
+def test_installments_with_work_history_first_update_then_extend(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+
+    assert _send_part(fake, work, tmp_path, 1, "part1.zip", "Positions.csv").startswith("✅")
+    assert "Shell" in _pushed(git, remote, tmp_path) and "Backend + AI" not in _pushed(git, remote, tmp_path)
+
+    assert _send_part(fake, work, tmp_path, 2, "part2.zip", "Profile.csv").startswith("✅")
+    text = _pushed(git, remote, tmp_path)
+    assert "Shell" in text and "Backend + AI engineer" in text
+
+
+def test_parts_older_than_a_week_are_not_combined(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+    _send_part(fake, work, tmp_path, 1, "old.zip", "Profile.csv")
+
+    parts_file = work / "me/linkedin_export.enc"
+    parts = json.loads(Fernet(ALERT_KEY).decrypt(parts_file.read_bytes()))
+    for part in parts.values():
+        part["received"] = "2000-01-01"
+    parts_file.write_bytes(Fernet(ALERT_KEY).encrypt(json.dumps(parts).encode()))
+
+    assert _send_part(fake, work, tmp_path, 2, "new.zip", "Positions.csv").startswith("✅")
+    assert "Backend + AI" not in _pushed(git, remote, tmp_path)
+
+
+def test_zip_without_profile_files_changes_nothing(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("messages.csv", "FROM,TO,CONTENT\n")
+    fake.telegram_files["messages.zip"] = buffer.getvalue()
+    fake.telegram_updates = [_doc_update(1, 42, "messages.zip", "messages.zip")]
+
+    assert _poll(work, tmp_path).returncode == 0
+    assert "doesn't contain any profile files" in fake.telegram_sent[-1]["text"]
+    assert _pushed(git, remote, tmp_path) == "old data\n"
