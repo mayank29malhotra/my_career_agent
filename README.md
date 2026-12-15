@@ -99,6 +99,8 @@ pytest -q                     # offline tests; fake servers stand in for Groq, G
 | `GROQ_FALLBACK_MODEL` | No | Used when the main model fails (default `openai/gpt-oss-20b`; `none` disables) |
 | `LINKEDIN_URL` | No | Contact link shown to visitors |
 | `AVATAR_URL` | No | Chat avatar image (default: my GitHub profile picture) |
+| `HF_TOKEN` | Recommended | Hugging Face **write** token. Saves every conversation to a private dataset. Without it, transcripts still go to Telegram but aren't kept. |
+| `CONVERSATIONS_DATASET` | No | Private dataset for conversation logs (default `yomayank/career-agent-conversations`; created automatically) |
 
 GitHub repo secrets (Settings → Secrets and variables → Actions): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_KEY`, `hf_token`.
 
@@ -111,7 +113,11 @@ GitHub repo secrets (Settings → Secrets and variables → Actions): `TELEGRAM_
 | Unit tests | `tests.yml` | Every push / PR | GitHub shows a failed check |
 | Fallback / outage | Space | When it happens (throttled) | "⚠️ Fallback model in use" / "🚨 Your AI twin is failing" |
 | Token expiry | Space | Daily check | "⚠️ Alert token expiring", 14 days ahead |
-| Weekly digest | Space | Monday 09:00 IST | Chats, visitors, contacts, unanswered questions, 👍/👎, errors |
+| Weekly digest | Space | Monday 09:00 IST | Chats, visitors, contacts, unanswered questions, 👍/👎, errors, most-asked and latest questions, 3 sample Q&As |
+| Conversation transcript | Space | ~10 min after each conversation goes quiet | "💬 Conversation (N messages)": every question and answer (❓ = logged as unanswered) |
+| `/chats` (or `/chats 10`) | Send to the bot | On demand, within ~15 min | The last 5 (or N) conversations from the saved log |
+
+**Conversation log:** every visitor question and answer (excluding eval traffic) is saved as JSONL under `conversations/` in the **private** Hugging Face dataset `CONVERSATIONS_DATASET`, uploaded every 10 minutes. Each turn records the time, question, answer, model used and whether it was unanswered or an error. Visitors are identified only by a salted hash, never an IP. The chat page tells visitors that conversations are saved. Messages can include names and emails, so keep the dataset private.
 
 - Eval requests are signed with `ALERT_KEY`, so they don't trigger alerts or count in the stats.
 - Stats are saved, encrypted, to the GitHub Actions variable `AGENT_STATS`, so restarts don't reset them. This needs the token's **Variables** permission; without it, stats reset whenever the Space restarts.

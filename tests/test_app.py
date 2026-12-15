@@ -133,6 +133,30 @@ def test_identity_questions_get_first_person_reply_without_llm(app_module, fake)
         assert last(app_module.chat(question, [], visitor())) != app_module.IDENTITY_REPLY, question
 
 
+def test_conversations_are_logged_and_sent_when_idle(app_module, fake, tmp_path):
+    request = SimpleNamespace(client=SimpleNamespace(host="1.2.3.4"), headers={}, session_hash="abc")
+    history = []
+    for question in ["What's your salary?", "Are you a bot?"]:
+        answer = last(app_module.chat(question, history, request))
+        history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
+    last(app_module.chat("Eval check", [], visitor(headers={EVAL_HEADER: eval_header_value(app_module.alerts.ALERT_KEY)})))
+
+    [log_file] = (tmp_path / "conversations").glob("*.jsonl")
+    turns = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
+    assert [t["question"] for t in turns] == ["What's your salary?", "Are you a bot?"]  # eval not logged
+    assert turns[0]["unanswered"] is True and turns[0]["model"] == "primary-model"
+    assert turns[1]["answer"] == app_module.IDENTITY_REPLY
+    assert turns[0]["session"] == turns[1]["session"] != "abc" and "1.2.3.4" not in log_file.read_text()
+
+    fake.dispatches.clear()
+    assert app_module.CONVERSATIONS.flush_idle(idle_seconds=0) == 1
+    [transcript] = alert_texts()
+    assert transcript.startswith("💬 Conversation (2 message(s))")
+    assert "🧑 What's your salary?\n🤖 ❓" in transcript and "🧑 Are you a bot?" in transcript
+    assert app_module.CONVERSATIONS.flush_idle(idle_seconds=0) == 0
+    assert app_module.STATS.data["asked"] == ["What's your salary?", "Are you a bot?"]
+
+
 def test_knowledge_skips_unfilled_templates(app_module):
     assert "TODO" not in app_module.KNOWLEDGE and "<!--" not in app_module.KNOWLEDGE
     assert "### LinkedIn profile" in app_module.KNOWLEDGE

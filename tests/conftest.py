@@ -29,6 +29,7 @@ class FakeState:
         self.telegram_updates = []
         self.telegram_files = {}
         self.token_expiry = ""
+        self.hf_files = {}
 
 
 STATE = FakeState()
@@ -77,6 +78,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/file/bot"):
             return self._send(200, STATE.telegram_files[self.path.rsplit("/", 1)[-1]], "application/octet-stream")
+        if self.path.startswith("/api/datasets/") or self.path.startswith("/datasets/"):
+            if self.headers.get("Authorization") != "Bearer hf-test":
+                return self._send(401, {"error": "unauthorized"})
+            if "/tree/main/conversations" in self.path:
+                if not STATE.hf_files:
+                    return self._send(404, {"error": "not found"})
+                return self._send(200, [{"type": "file", "path": p} for p in STATE.hf_files])
+            path = self.path.split("/resolve/main/", 1)[-1]
+            return self._send(200, STATE.hf_files[path].encode(), "text/plain")
         if self.path.endswith("/actions/variables/AGENT_STATS"):
             if "AGENT_STATS" not in STATE.variables:
                 return self._send(404, {"message": "Not Found"})
@@ -158,14 +168,16 @@ def fake():
 
 
 @pytest.fixture
-def app_module(fake, monkeypatch):
+def app_module(fake, monkeypatch, tmp_path):
     import app
     from utils import alerts, guard
+    from utils.convlog import ConversationLog
     from utils.stats import Stats
 
     monkeypatch.setattr(alerts, "GITHUB_API", BASE_URL)
     monkeypatch.setattr(app, "LIMITER", guard.RateLimiter(per_visitor=[(30, 600)], global_limit=(400, 3600)))
     monkeypatch.setattr(app, "STATS", Stats())
+    monkeypatch.setattr(app, "CONVERSATIONS", ConversationLog(tmp_path))
     alerts._last_sent.clear()
     return app
 

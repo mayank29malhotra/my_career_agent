@@ -36,6 +36,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       ALERT_KEY: ${{ secrets.ALERT_KEY }}  # encrypts export parts kept between installments
+      HF_TOKEN: ${{ secrets.hf_token }}  # reads the private conversation log for /chats
     steps:
       # Cheap check first so the half-hourly runs with nothing to do finish in seconds.
       - name: Check for new Telegram messages

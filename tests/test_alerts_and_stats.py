@@ -53,8 +53,13 @@ def test_weekly_digest_is_sent_once_on_monday_morning(app_module, fake, monkeypa
     assert not stats.digest_due(monday_morning + timedelta(days=1))
 
     stats.incr("chats", 3)
+    for q in ["What's your notice period?", "what is your tech stack", "What's your notice period?", "Tech stack?"]:
+        stats.question(q, "Some answer " * 50)
     monkeypatch.setattr(stats, "digest_due", lambda: True)
     stats.send_digest_if_due()
     [text] = alert_texts()
     assert "📊 Weekly digest" in text and "Chats: 3" in text
-    assert stats.data["chats"] == 0 and stats.data["last_digest"]
+    assert "🔁 Most asked:\n   • What's your notice period? (×2)" in text
+    assert "🗨️ Latest questions:" in text and "Tech stack?" in text
+    assert text.count("🧑 ") == 3 and "🤖 Some answer" in text
+    assert stats.data["chats"] == 0 and stats.data["last_digest"] and stats.data["asked"] == []

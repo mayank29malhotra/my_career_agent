@@ -11,6 +11,7 @@ import gradio as gr
 from dotenv import load_dotenv
 
 from utils import alerts, guard
+from utils.convlog import ConversationLog
 from utils.llm_utils import stream_chat
 from utils.projects import relevant_projects, split_projects
 from utils.stats import Stats
@@ -69,6 +70,7 @@ IDENTITY_REPLY = (
 # Per visitor: 30 messages / 10 min and 200 / day. Globally: 400 / hour (Groq free-tier headroom).
 LIMITER = guard.RateLimiter(per_visitor=[(30, 600), (200, 86400)], global_limit=(400, 3600))
 STATS = Stats()
+CONVERSATIONS = ConversationLog()
 
 
 # ---------------------------------------------------------------- knowledge
@@ -327,10 +329,26 @@ def _record_visit(request, history: list) -> bool:
 
 def chat(message: str, history: list, request: gr.Request = None):
     is_eval = guard.is_eval_request(request, alerts.ALERT_KEY)
+    meta: dict = {}
+    answer = ""
+    try:
+        for answer in _respond(message, history, request, is_eval, meta):
+            yield answer
+    finally:  # also runs if the visitor presses Stop mid-answer
+        if not is_eval and not meta.get("skip_log"):
+            visitor = guard.visitor_id(request)
+            session = getattr(request, "session_hash", None) or visitor
+            CONVERSATIONS.record(session, visitor, message, answer, **meta)
+            STATS.question(message, answer)
+
+
+def _respond(message: str, history: list, request, is_eval: bool, meta: dict):
     if len(message) > MAX_MESSAGE_CHARS:
+        meta["skip_log"] = True
         yield TOO_LONG_REPLY
         return
     if not is_eval and not _record_visit(request, history):
+        meta["skip_log"] = True
         yield RATE_LIMITED_REPLY
         return
     if IDENTITY_RE.search(message):
@@ -349,6 +367,7 @@ def chat(message: str, history: list, request: gr.Request = None):
         for _ in range(MAX_TOOL_ROUNDS):
             content, calls = "", {}
             stream, model, failures = stream_chat(messages, tools=TOOLS)
+            meta["model"] = model
             if failures and not is_eval:
                 STATS.incr("fallbacks")
                 alerts.notify(
@@ -385,6 +404,9 @@ def chat(message: str, history: list, request: gr.Request = None):
             ]
             messages.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
             messages.extend(run_tool_calls(tool_calls, messages, is_eval=is_eval))
+            names = {c["function"]["name"] for c in tool_calls}
+            meta["unanswered"] = meta.get("unanswered") or "record_unknown_question" in names
+            meta["contact"] = meta.get("contact") or "record_user_details" in names
             if content.strip():
                 shown += content + "\n\n"
 
@@ -392,6 +414,7 @@ def chat(message: str, history: list, request: gr.Request = None):
         yield shown.strip() or ERROR_REPLY
     except Exception as exc:
         logger.exception("Chat request failed")
+        meta["error"] = True
         if not is_eval:
             STATS.incr("errors")
             alerts.notify(
@@ -454,7 +477,8 @@ def build_demo() -> gr.ChatInterface:
         description=(
             "Chat with an AI version of me, built from my LinkedIn profile and notes. "
             "Recruiters: paste a job description for an honest fit check. "
-            f"It can make mistakes, so for anything important [reach out on LinkedIn]({LINKEDIN_URL})."
+            f"It can make mistakes, so for anything important [reach out on LinkedIn]({LINKEDIN_URL}). "
+            "Conversations are saved privately so I can improve my answers and follow up."
         ),
         chatbot=gr.Chatbot(
             value=[{"role": "assistant", "content": INTRO}],
@@ -478,13 +502,15 @@ LINKEDIN_POLL_SECONDS = 900
 
 
 def background_loop(interval: float = 300) -> None:
-    """Persist stats, send the Monday digest, check the alert token's expiry, and start the
-    LinkedIn update workflow every 15 minutes so files sent to the bot are picked up promptly."""
+    """Persist stats, send the Monday digest and finished-conversation transcripts, check the alert
+    token's expiry, and start the LinkedIn update workflow every 15 minutes so files and answers
+    sent to the bot are picked up promptly."""
     last_token_check = last_linkedin_poll = 0.0
     while True:
         try:
             STATS.save()
             STATS.send_digest_if_due()
+            CONVERSATIONS.flush_idle()
             if time.monotonic() - last_token_check > 86400:
                 alerts.daily_token_check()
                 last_token_check = time.monotonic()
@@ -498,5 +524,6 @@ def background_loop(interval: float = 300) -> None:
 
 if __name__ == "__main__":
     STATS.load()
+    CONVERSATIONS.start_uploads()
     threading.Thread(target=background_loop, daemon=True).start()
     build_demo().launch(theme=gr.themes.Soft())

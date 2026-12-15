@@ -69,6 +69,8 @@ def _sandbox_repo(tmp_path):
     git("clone", "-q", str(remote), str(work), cwd=tmp_path)
     git("config", "user.name", "t"); git("config", "user.email", "t@t")
     shutil.copytree(ROOT / "scripts", work / "scripts")
+    (work / "utils").mkdir()
+    shutil.copy(ROOT / "utils/transcript.py", work / "utils/transcript.py")
     (work / "me").mkdir()
     (work / "me/linkedin.txt").write_text("old data\n", encoding="utf-8")
     git("add", "."); git("commit", "-qm", "init"); git("push", "-q", "origin", "HEAD:main")
@@ -76,9 +78,9 @@ def _sandbox_repo(tmp_path):
     return remote, work, git
 
 
-def _poll(work, tmp_path):
+def _poll(work, tmp_path, **extra_env):
     env = dict(os.environ, TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_CHAT_ID="42", TELEGRAM_API_BASE=BASE_URL,
-               GITHUB_OUTPUT=str(tmp_path / "out.txt"), PYTHONIOENCODING="utf-8")
+               GITHUB_OUTPUT=str(tmp_path / "out.txt"), PYTHONIOENCODING="utf-8", **extra_env)
     return subprocess.run([sys.executable, "scripts/telegram_linkedin_update.py", "poll"], cwd=work, env=env,
                           capture_output=True, text=True, encoding="utf-8")
 
@@ -111,6 +113,33 @@ def test_faq_answers_from_telegram(fake, tmp_path):
     faq = _pushed(git, remote, tmp_path, "me/faq.md")
     assert "90 days now." in faq and "60 days" not in faq and faq.count("notice period") == 1
     assert fake.telegram_sent[-1]["text"].startswith("✅ Updated")
+
+
+def test_chats_command_sends_recent_conversations(fake, tmp_path):
+    remote, work, git = _sandbox_repo(tmp_path)
+    turn = lambda time, session, q, **kw: json.dumps({"time": time, "session": session, "question": q,
+                                                       "answer": f"answer to {q}", **kw})
+    fake.hf_files = {
+        "conversations/2026-12-13_aa.jsonl": turn("2026-12-13T10:00:00+00:00", "s1", "Old question"),
+        "conversations/2026-12-14_bb.jsonl": "\n".join([
+            turn("2026-12-14T09:00:00+00:00", "s2", "What's your stack?"),
+            turn("2026-12-14T09:01:00+00:00", "s2", "Notice period?", unanswered=True)]) + "\n",
+    }
+    fake.telegram_updates = [{"update_id": 1, "message": {"chat": {"id": 42}, "text": "/chats 1"}}]
+    env = {"HF_TOKEN": "hf-test", "HF_ENDPOINT": BASE_URL, "CONVERSATIONS_DATASET": "me/logs"}
+    run = _poll(work, tmp_path, **env)
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    header, transcript = [m["text"] for m in fake.telegram_sent]
+    assert header.startswith("💬 Last 1 conversation(s)") and "huggingface.co/datasets/me/logs" in header
+    assert transcript.startswith("🕒 2026-12-14 09:00 UTC · 2 message(s)")
+    assert "🧑 What's your stack?" in transcript and "🤖 ❓ answer to Notice period?" in transcript
+    assert "Old question" not in transcript and "What's your stack" not in run.stdout
+
+    fake.hf_files = {}
+    fake.telegram_updates = [{"update_id": 2, "message": {"chat": {"id": 42}, "text": "/chats"}}]
+    _poll(work, tmp_path, **env)
+    assert fake.telegram_sent[-1]["text"].startswith("No saved conversations yet")
 
 
 def test_linkedin_update_from_telegram(fake, tmp_path):

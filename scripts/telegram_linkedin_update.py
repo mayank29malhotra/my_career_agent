@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -31,15 +32,21 @@ from cryptography.fernet import Fernet, InvalidToken
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(SCRIPTS_DIR.parent))
 
 from extract_linkedin_pdf import extract_linkedin_text  # noqa: E402
 from extract_linkedin_zip import EXPORT_FILES, IncompleteExportError, build_text, read_export_files  # noqa: E402
+from utils.transcript import format_transcript  # noqa: E402
 
 ROOT = SCRIPTS_DIR.parent
 LINKEDIN_TXT = ROOT / "me" / "linkedin.txt"
 PARTS_FILE = ROOT / "me" / "linkedin_export.enc"
 FAQ_FILE = ROOT / "me" / "faq.md"
 QUESTION_LINE = re.compile(r"^Question: (.+)$", re.MULTILINE)
+CHATS_COMMAND = re.compile(r"^/chats(?:@\w+)?(?:\s+(\d+))?$", re.IGNORECASE)
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
+HF_ENDPOINT = os.getenv("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+CONVERSATIONS_DATASET = os.getenv("CONVERSATIONS_DATASET", "yomayank/career-agent-conversations")
 PART_MAX_AGE_DAYS = 7
 ALERT_KEY = os.getenv("ALERT_KEY", "").strip()
 API_BASE = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org")
@@ -51,7 +58,8 @@ HOW_TO = (
     "Send me your LinkedIn profile PDF (linkedin.com on desktop → your profile → More → Save to PDF) "
     "or your LinkedIn data-export ZIP, and I'll update your AI twin.\n\n"
     "To teach it an answer, reply to a ❓ or 👎 alert with the answer, or send:\n"
-    "/faq Your question? | Your answer"
+    "/faq Your question? | Your answer\n\n"
+    "To read recent conversations: /chats (or /chats 10)"
 )
 
 
@@ -148,16 +156,65 @@ def poll() -> int:
 
     mine = [u["message"] for u in updates if str(u.get("message", {}).get("chat", {}).get("id")) == CHAT_ID]
     docs = [m["document"] for m in mine if m.get("document")]
+    chats = [m for m in mine if CHATS_COMMAND.match((m.get("text") or "").strip())]
     faqs = [faq for faq in map(faq_from_message, mine) if faq is not None]
     print(f"{len(updates)} update(s): {len(mine)} from owner, {len(docs)} file(s), {len(faqs)} FAQ answer(s), "
-          f"{len(updates) - len(mine)} ignored")
-    if not docs and not faqs:
+          f"{len(chats)} /chats, {len(updates) - len(mine)} ignored")
+    if not docs and not faqs and not chats:
         if mine:
             send(HOW_TO)
         return 0
 
     # Every item, in the order sent: installments often arrive together and must all be combined.
-    return max([handle_faq(*faq) for faq in faqs] + [handle_document(doc) for doc in docs])
+    return max([handle_chats(m["text"]) for m in chats] + [handle_faq(*faq) for faq in faqs]
+               + [handle_document(doc) for doc in docs])
+
+
+# ------------------------------------------------------------------ /chats
+
+def fetch_conversations(limit_files: int = 7) -> list:
+    """Turns from the most recent log files in the private HF dataset, oldest first."""
+    headers = {"Authorization": f"Bearer {HF_TOKEN}"}
+    request = urllib.request.Request(f"{HF_ENDPOINT}/api/datasets/{CONVERSATIONS_DATASET}/tree/main/conversations",
+                                     headers=headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        files = sorted(f["path"] for f in json.load(response) if f["path"].endswith(".jsonl"))
+    turns = []
+    for path in files[-limit_files:]:
+        request = urllib.request.Request(f"{HF_ENDPOINT}/datasets/{CONVERSATIONS_DATASET}/resolve/main/{path}",
+                                         headers=headers)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            turns += [json.loads(line) for line in response.read().decode("utf-8").splitlines() if line.strip()]
+    return sorted(turns, key=lambda t: t["time"])
+
+
+def handle_chats(text: str) -> int:
+    """'/chats' or '/chats 10': send the last N conversations (default 5)."""
+    if not HF_TOKEN:
+        send("⚠️ /chats needs the hf_token GitHub secret to read your conversation log.")
+        return 0
+    count = min(int(CHATS_COMMAND.match(text.strip()).group(1) or 5), 20)
+    try:
+        turns = fetch_conversations()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            send("No saved conversations yet. They appear here after the first visitor chats "
+                 "(check HF_TOKEN is set on the Space).")
+            return 0
+        raise
+    sessions: dict = {}
+    for turn in turns:
+        sessions.setdefault(turn["session"], []).append(turn)
+    recent = sorted(sessions.values(), key=lambda s: s[-1]["time"])[-count:]
+    if not recent:
+        send("No saved conversations yet.")
+        return 0
+    send(f"💬 Last {len(recent)} conversation(s), oldest first. Full log: "
+         f"https://huggingface.co/datasets/{CONVERSATIONS_DATASET}")
+    for session in recent:
+        when = session[0]["time"][:16].replace("T", " ") + " UTC"
+        send(f"🕒 {when} · {len(session)} message(s)\n\n{format_transcript(session)}")
+    return 0
 
 
 # --------------------------------------------------------------------- FAQ

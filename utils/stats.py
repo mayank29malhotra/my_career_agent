@@ -8,7 +8,9 @@ AGENT_STATS so they survive Space restarts. That needs the alert token to have t
 import hashlib
 import json
 import logging
+import re
 import threading
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -24,6 +26,8 @@ DIGEST_WEEKDAY = 0  # Monday
 DIGEST_HOUR_IST = 9
 MAX_VISITORS = 1000
 MAX_QUESTIONS = 20
+MAX_ASKED = 60
+MAX_SAMPLES = 3
 COUNTERS = ("chats", "messages", "contacts", "likes", "dislikes", "errors", "fallbacks", "rate_limited")
 
 
@@ -32,7 +36,12 @@ def _today() -> str:
 
 
 def _empty(last_digest: str = "") -> dict:
-    return {"since": _today(), "visitors": [], "unanswered": [], "last_digest": last_digest, **{c: 0 for c in COUNTERS}}
+    return {"since": _today(), "visitors": [], "unanswered": [], "asked": [], "samples": [],
+            "last_digest": last_digest, **{c: 0 for c in COUNTERS}}
+
+
+def _normalise(question: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", question.lower()).split())
 
 
 class Stats:
@@ -58,6 +67,14 @@ class Stats:
     def unanswered(self, question: str) -> None:
         with self.lock:
             self.data["unanswered"] = (self.data["unanswered"] + [question[:200]])[-MAX_QUESTIONS:]
+            self.dirty = True
+
+    def question(self, question: str, answer: str) -> None:
+        """Remember recent questions (for "most asked") and a few full Q&As as samples."""
+        with self.lock:
+            self.data["asked"] = (self.data["asked"] + [question[:150]])[-MAX_ASKED:]
+            sample = {"q": question[:200], "a": " ".join(answer.split())[:300]}
+            self.data["samples"] = (self.data["samples"] + [sample])[-MAX_SAMPLES:]
             self.dirty = True
 
     # ------------------------------------------------------------ persistence
@@ -116,6 +133,18 @@ class Stats:
             f"👍 {d['likes']}  👎 {d['dislikes']}",
             f"⚙️ Errors: {d['errors']} · Fallback model used: {d['fallbacks']} · Rate-limited: {d['rate_limited']}",
         ]
+        asked = d.get("asked", [])
+        if asked:
+            counts = Counter(_normalise(q) for q in asked)
+            first_wording = {}
+            for q in asked:
+                first_wording.setdefault(_normalise(q), q)
+            repeated = [(first_wording[k], n) for k, n in counts.most_common(5) if n > 1]
+            if repeated:
+                lines += ["", "🔁 Most asked:", *[f"   • {q} (×{n})" for q, n in repeated]]
+            lines += ["", "🗨️ Latest questions:", *[f"   • {q}" for q in asked[-8:]]]
+        for sample in d.get("samples", []):
+            lines += ["", f"🧑 {sample['q']}", f"🤖 {sample['a']}"]
         if not d["chats"]:
             lines.append("\nQuiet week. Sharing the link on LinkedIn or your resume brings in more visitors.")
         return "\n".join(lines)
