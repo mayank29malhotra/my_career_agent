@@ -124,6 +124,15 @@ def test_new_contact_counts_and_validates_email(app_module, fake):
     assert "🤝 New contact" in alert_texts()[0]
 
 
+def test_identity_questions_get_first_person_reply_without_llm(app_module, fake):
+    for question in ["Am I talking to a real person or a bot?", "Is this actually Mayank or an AI?",
+                     "Are you a chatbot?", "are u real?", "Are you an AI or the real you?"]:
+        assert last(app_module.chat(question, [], visitor())) == app_module.IDENTITY_REPLY, question
+    assert fake.llm_requests == []
+    for question in ["Are you working with AI agents?", "Are you an AI engineer?", "Is this role remote?"]:
+        assert last(app_module.chat(question, [], visitor())) != app_module.IDENTITY_REPLY, question
+
+
 def test_knowledge_skips_unfilled_templates(app_module):
     assert "TODO" not in app_module.KNOWLEDGE and "<!--" not in app_module.KNOWLEDGE
     assert "### LinkedIn profile" in app_module.KNOWLEDGE

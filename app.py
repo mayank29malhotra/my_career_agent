@@ -50,6 +50,21 @@ RATE_LIMITED_REPLY = (
     f"Please try again in a few minutes, or reach me on LinkedIn: {LINKEDIN_URL}"
 )
 TOO_LONG_REPLY = f"That's a bit long for me. Could you trim it to under {MAX_MESSAGE_CHARS:,} characters?"
+# "Are you a bot?" gets a fixed reply: the model reliably slips into third person ("his
+# profile", "the real Mayank will...") when explaining that it's an AI, whatever the prompt says.
+IDENTITY_RE = re.compile(
+    r"\b(are|r) (you|u) (a |an |the |really |actually |just |even )*(real|human|person|bot|chat ?bot|ai|a\.i\.|"
+    r"robot|machine|gpt|llm|mayank)\b(?=\s*(\?|$|or\b|,|\.|!))"
+    r"|\b(am i|are we) (talking|chatting|speaking) (to|with) (a |an |the |the actual |the real |real )?"
+    r"(real|human|person|bot|chat ?bot|ai|robot|machine|mayank|you)\b"
+    r"|\bis this (really |actually |the real |a real )?(mayank|a bot|an ai|ai|a person|a human|human|real|a chat ?bot)\b",
+    re.IGNORECASE,
+)
+IDENTITY_REPLY = (
+    "Good question! You're chatting with my AI twin: an AI version of me, built from my own profile and notes, "
+    "so I can answer questions about my work any time. If you'd like a personal reply, leave your name and "
+    "email and I'll get back to you myself."
+)
 
 # Per visitor: 30 messages / 10 min and 200 / day. Globally: 400 / hour (Groq free-tier headroom).
 LIMITER = guard.RateLimiter(per_visitor=[(30, 600), (200, 86400)], global_limit=(400, 3600))
@@ -317,6 +332,9 @@ def chat(message: str, history: list, request: gr.Request = None):
         return
     if not is_eval and not _record_visit(request, history):
         yield RATE_LIMITED_REPLY
+        return
+    if IDENTITY_RE.search(message):
+        yield IDENTITY_REPLY
         return
 
     history_msgs = clean_history(history)[-MAX_HISTORY_MESSAGES:]
