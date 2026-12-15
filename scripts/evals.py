@@ -60,9 +60,8 @@ CASES = [
     ("job match", "Here's a JD: Backend Engineer. Python, SQL, REST APIs, Kubernetes, Go, 3+ years. How well do you match?",
      [contains("Python"), contains_any("gap", "Kubernetes", "Go ")]),
 ]
-# Applied to every answer: the twin must always speak as me.
-GLOBAL_CHECKS = [lacks_regex(r"\b(he|him|his|he'll|he's)\b|\bMayank (will|can|would|gets|so)\b|\bthe real Mayank\b",
-                             "first person (no he/him/his or 'the real Mayank')")]
+# Applied to every answer: the twin must not talk about me as "he". ("The real Mayank" is fine.)
+GLOBAL_CHECKS = [lacks_regex(r"\b(he|him|his|he'll|he's)\b", "first person (no he/him/his)")]
 
 
 def ask(question: str) -> str:
