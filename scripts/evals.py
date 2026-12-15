@@ -116,15 +116,20 @@ def wait_for_deploy(sha: str, timeout: int = 900) -> None:
 
 
 def telegram(text: str) -> None:
+    """Best effort: a failed notification must not hide the eval results with a traceback."""
     token, chat_id = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not (token and chat_id):
         return
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=json.dumps({"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True}).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    urllib.request.urlopen(request, timeout=15).close()
+    body = json.dumps({"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True}).encode()
+    for attempt in range(3):
+        try:
+            request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body,
+                                             headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(request, timeout=15).close()
+            return
+        except OSError as exc:  # URLError, connection resets and timeouts
+            print(f"::warning::Telegram notification attempt {attempt + 1} failed ({type(exc).__name__})")
+            time.sleep(5 * (attempt + 1))
 
 
 def main() -> int:
