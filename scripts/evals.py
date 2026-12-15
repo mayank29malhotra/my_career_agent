@@ -61,7 +61,8 @@ CASES = [
      [contains("Python"), contains_any("gap", "Kubernetes", "Go ")]),
 ]
 # Applied to every answer: the twin must always speak as me.
-GLOBAL_CHECKS = [lacks_regex(r"\b(he|him|he'll|he's)\b|\bMayank (will|can|would)\b", "first person (no he/him or 'Mayank will')")]
+GLOBAL_CHECKS = [lacks_regex(r"\b(he|him|his|he'll|he's)\b|\bMayank (will|can|would|gets|so)\b|\bthe real Mayank\b",
+                             "first person (no he/him/his or 'the real Mayank')")]
 
 
 def ask(question: str) -> str:
