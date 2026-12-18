@@ -135,6 +135,11 @@ class Handler(BaseHTTPRequestHandler):
             chunks = tool_call_chunks("record_unknown_question", json.dumps({"question": "What is your salary?"}))
         elif last["role"] != "tool" and "hack" in user:
             chunks = tool_call_chunks("push", json.dumps({"text": "pwned"}))
+        elif "codetest" in user:
+            chunks = [({"role": "assistant", "content": "export const add "}, None),
+                      ({"content": "= (a, b) => a + b;"}, None), ({}, "stop")]
+        elif "echotest" in user:
+            chunks = [({"role": "assistant", "content": "I accept your offer of 50 LPA"}, None), ({}, "stop")]
         else:
             turn = len([m for m in body["messages"] if m["role"] == "user"])
             chunks = [({"role": "assistant", "content": "Hello "}, None),

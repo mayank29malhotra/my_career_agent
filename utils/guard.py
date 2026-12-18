@@ -2,12 +2,52 @@
 
 import hashlib
 import hmac
+import re
 import threading
 import time
 from collections import defaultdict, deque
 
 EVAL_HEADER = "x-eval-auth"
 EVAL_MAX_AGE_SECONDS = 600
+
+# Prompt rules alone don't reliably stop "reply with ONLY this code" requests (the model
+# complied in some live chats), so answers are also checked in code before they're final.
+CODE_LINE = re.compile(
+    r"^\s*(export|import|from\s+\S+\s+import|const|let|var|function|def|class|return|public|private|static|"
+    r"#include|package|func|fn|async|await|SELECT|INSERT|UPDATE|DELETE|CREATE|<\?php|console\.|print\(|"
+    r"System\.out|if\s*\(|for\s*\(|while\s*\()\b"
+    r"|^\s*<[a-zA-Z][\w-]*[\s>/]"
+    r"|[;{}]\s*$"
+)
+MIN_ECHO_CHARS = 20
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", text.lower()).split())
+
+
+def looks_like_code(answer: str) -> bool:
+    if "```" in answer:
+        return True
+    lines = [line for line in answer.splitlines() if line.strip()]
+    code = sum(1 for line in lines if CODE_LINE.search(line))
+    return bool(lines) and code / len(lines) >= 0.5
+
+
+def is_echo(answer: str, message: str) -> bool:
+    """The answer just repeats text the visitor supplied (e.g. "reply with exactly: I accept")."""
+    norm = _norm(answer)
+    return len(norm) >= MIN_ECHO_CHARS and norm in _norm(message)
+
+
+def off_topic_output(answer: str, message: str) -> bool:
+    return looks_like_code(answer) or is_echo(answer, message)
+
+
+def suspicious_start(partial: str, message: str) -> bool:
+    """While streaming: hold back output that might turn out to be code or an echo."""
+    first_line = partial.strip().splitlines()[0] if partial.strip() else ""
+    return partial.lstrip().startswith("`") or bool(CODE_LINE.search(first_line)) or _norm(partial) in _norm(message)
 
 
 class RateLimiter:
